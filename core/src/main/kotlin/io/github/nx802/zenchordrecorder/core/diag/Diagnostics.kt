@@ -19,6 +19,20 @@ sealed interface DiagEvent {
     /** 開始の応答より先に音声の通知が届いた。 */
     data object AudioBeforeAck : DiagEvent
 
+    /**
+     * 録音中の 1 秒ごとの集計。[maxIntervalMillis] は音声の通知の受信間隔の最大値、
+     * [unexpectedLength]・[unexpectedToc] は長さ・先頭バイトが観測（docs/protocol.md）と違ったパケットの数、
+     * [maxWriteMillis] は 1 パケットの書き込み（同期を含む）にかかった時間の最大値。
+     */
+    data class PacketsPerSecond(
+        val packets: Int,
+        val maxIntervalMillis: Long,
+        val intervalsOver200Millis: Int,
+        val unexpectedLength: Int,
+        val unexpectedToc: Int,
+        val maxWriteMillis: Long,
+    ) : DiagEvent
+
     /** 書き込みの失敗。[message] は例外のメッセージ。 */
     data class WriteFailed(val type: String, val message: String?) : DiagEvent
 

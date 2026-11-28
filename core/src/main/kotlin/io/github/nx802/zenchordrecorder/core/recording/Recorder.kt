@@ -3,6 +3,7 @@ package io.github.nx802.zenchordrecorder.core.recording
 import io.github.nx802.zenchordrecorder.core.container.OggOpusWriter
 import io.github.nx802.zenchordrecorder.core.diag.DiagEvent
 import io.github.nx802.zenchordrecorder.core.diag.Diagnostics
+import io.github.nx802.zenchordrecorder.core.diag.PacketStats
 import io.github.nx802.zenchordrecorder.core.protocol.Commands
 import io.github.nx802.zenchordrecorder.core.protocol.DeviceMessage
 import io.github.nx802.zenchordrecorder.core.protocol.Notifications
@@ -30,6 +31,7 @@ class Recorder(
     private var writer: OggOpusWriter? = null
     private var fileName = ""
     private var packets = 0
+    private val stats = PacketStats()
 
     fun connect() {
         if (!state.canConnect) return
@@ -67,7 +69,10 @@ class Recorder(
             RecorderState.Starting -> if (waited >= RESPONSE_TIMEOUT_MILLIS) {
                 moveTo(RecorderState.Failed(Failure.NO_RESPONSE, fileName = null, connected = true))
             }
-            is RecorderState.Recording -> moveTo(RecorderState.Recording(fileName, packets, elapsed()))
+            is RecorderState.Recording -> {
+                moveTo(RecorderState.Recording(fileName, packets, elapsed()))
+                reportStats()
+            }
             is RecorderState.Stopping -> if (waited >= RESPONSE_TIMEOUT_MILLIS) {
                 finish(RecorderState.Saved(fileName, packets, connected = true))
             } else {
@@ -139,6 +144,7 @@ class Recorder(
             if (!beginFile()) return
         }
         val w = writer ?: return
+        val receivedAt = clock.nowMillis()
         try {
             w.write(packet)
         } catch (e: IOException) {
@@ -146,6 +152,8 @@ class Recorder(
             return
         }
         packets++
+        stats.onPacket(receivedAt, packet, writeMillis = clock.nowMillis() - receivedAt)
+        reportStats()
         val s = state
         if (s is RecorderState.Recording) moveTo(RecorderState.Recording(fileName, packets, elapsed()))
         if (s is RecorderState.Stopping) moveTo(RecorderState.Stopping(fileName, packets, elapsed()))
@@ -164,6 +172,7 @@ class Recorder(
         fileName = opened.fileName
         packets = 0
         recordingStartedAt = clock.nowMillis()
+        stats.start(recordingStartedAt)
         moveTo(RecorderState.Recording(fileName, packets, elapsedMillis = 0))
         return true
     }
@@ -191,6 +200,10 @@ class Recorder(
             diagnostics.record(DiagEvent.WriteFailed(e.javaClass.simpleName, e.message))
             false
         }
+    }
+
+    private fun reportStats() {
+        stats.takeSecond(clock.nowMillis())?.let(diagnostics::record)
     }
 
     private fun elapsed() = clock.nowMillis() - recordingStartedAt
