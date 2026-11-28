@@ -2,6 +2,9 @@
 <resources>
     <string name="app_name">Zenchord Recorder</string>
 
+    <string name="action_connect">接続</string>
+    <string name="action_disconnect">切断</string>
+    <string name="action_start">録音開始</string>
     <string name="action_stop">録音停止</string>
 
     <string name="state_idle">接続していません</string>
@@ -28,6 +31,11 @@
     <string name="failure_subscribe_failed">音声の受信を始められませんでした</string>
     <string name="failure_mtu_too_small">この端末では音声を受信できません（MTU が足りません）</string>
 
+    <string name="label_file">ファイル: %1$s</string>
+    <string name="label_elapsed">経過時間: %1$s</string>
+    <string name="label_packets">受信したパケット: %1$d</string>
+    <string name="label_location">保存先: Recordings/Zenchord/</string>
+    <string name="permission_needed">接続するには、付近のデバイスの許可が必要です</string>
 
     <string name="channel_recording">録音の状態</string>
     <string name="channel_alerts">録音の中断と失敗</string>
