@@ -74,3 +74,14 @@ tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     maxHeapSize = "256m"
 }
+
+// 権限のテスト（ManifestPermissionsTest）に release のマージ後のマニフェストを渡す
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val manifest = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
+        tasks.withType<Test>().configureEach {
+            inputs.file(manifest).withPropertyName("releaseMergedManifest")
+            jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dzr.releaseManifest=${manifest.get().asFile.absolutePath}") })
+        }
+    }
+}
