@@ -15,7 +15,7 @@
 core/   Kotlin/JVM。Android の API を使わない
   protocol    コマンドの組み立て、通知の分解（protocol.md）
   recording   録音の状態機械（入力: 操作・BLE のイベント・時計、出力: 送るコマンド・書き込み・表示の状態）
-  container   保存形式の書き出し（Ogg Opus の場合はページの組み立て・CRC・granule position）
+  container   保存形式の書き出し（Ogg Opus のページの組み立て・CRC・granule position）
   diag        診断の出来事の型と集計（毎秒の受信数など）。書き出し先は外から渡す
 app/    Android
   ble         境界 ZenchordLink の実装（BluetoothGatt）
@@ -69,11 +69,11 @@ interface Clock { fun nowMillis(): Long }  // 応答待ち・同期の間隔・�
 - 停止待ちのあいだに届いた音声もファイルに入れる
 - 中断・失敗のときもファイルは必ず閉じる（閉じる前に同期する）。「受け取った分を失わない」は、閉じ忘れの経路が無いことを状態機械のテストで確かめる
 - 中断・失敗・保存済みのあとは接続済み（切断していれば待機）へ戻り、次の録音は新しいファイルになる
-- 自動の再接続はしない（NEEDS CLARIFICATION: requirements.md R5）
+- 自動の再接続はしない（requirements.md R5）
 
 ## 保存形式
 
-NEEDS CLARIFICATION: WAV か Ogg Opus か。比較と提案を書く。
+Ogg Opus にする（requirements.md R3）。WAV との比較:
 
 | | WAV（PCM 16 bit・48 kHz・2 ch） | Ogg Opus（受け取ったパケットをそのまま格納） |
 |---|---|---|
@@ -85,11 +85,11 @@ NEEDS CLARIFICATION: WAV か Ogg Opus か。比較と提案を書く。
 | 再生できる場所 | ほぼどこでも | Android は Ogg・Opus に対応（[Supported media formats](https://developer.android.com/media/platform/supported-formats)）。PC 側の再生ソフトは未確認 |
 | 実装の量 | 書き出しは簡単。復号が重い | Ogg のページ・CRC・ヘッダー（OpusHead・OpusTags）を自前で書く。数百行の見込みで、JVM でテストできる |
 
-**提案: Ogg Opus（拡張子 `.opus`、MIME `audio/ogg`。RFC 7845 §9 の推奨）。**
+**決定: Ogg Opus（拡張子 `.opus`、MIME `audio/ogg`。RFC 7845 §9 の推奨）。**
 理由は、復号をアプリの保存経路から外せること（実機依存の部品が減る）、強制終了に強いこと、1 時間で約 15 MB に収まること。
 MediaMuxer にも Ogg の出力はあるが、`stop()` まで中身の正しさが保証されず、JVM でテストできないので使わない。
 
-Ogg Opus にする場合の決め事:
+Ogg Opus の決め事:
 
 - OpusHead: version 1、チャンネル数 2、チャンネルマッピング 0、入力サンプルレート 0（不明。RFC 7845 §5.1 で「指定なし」）、出力ゲイン 0
 - pre-skip は 0 にする。イヤホンの符号器の遅延は分からず、0 でも冒頭の数ミリ秒に符号器の遅延分が残るだけで、音は失わない
@@ -98,11 +98,9 @@ Ogg Opus にする場合の決め事:
 - granule position は格納したパケットの数 × 960 で進める（パケットの長さを TOC から求める。protocol.md の観測では常に 20 ms）
 - パケットの長さが 80 以外・TOC が観測と違うものも、そのまま格納し、診断ログに数を残す。中身の正しさをアプリが判断しない
 
-WAV にする場合は、復号した PCM を書き、ヘッダーの長さを同期のたびに書き直す。次の起動時に長さが実際と合わないファイルを直す。
-
 ## Opus の復号
 
-Ogg Opus を選べば、保存に復号は要らない。WAV を選ぶ場合と、将来、受信中の音量の表示などで復号が要る場合に備えて比べる。
+保存は Ogg Opus なので、復号は要らない。将来、受信中の音量の表示などで復号が要る場合に備えて比べる。
 
 | | MediaCodec（Android の復号器） | libopus を同梱（NDK・JNI） |
 |---|---|---|
@@ -114,15 +112,15 @@ Ogg Opus を選べば、保存に復号は要らない。WAV を選ぶ場合と�
 
 **提案: 復号が要るときは MediaCodec を使う。** ビルドを Kotlin だけに保てるため。
 復号の部分は `OpusDecoder` という境界の向こうに置き、core の単体テストでは復号を通さない（パケットの格納と順序を確かめる）。
-左右の合成音の受け入れ条件（requirements.md R3）は、手元で保存したファイルを標準の復号ツールで確かめるテストにする（Ogg Opus の場合）か、MediaCodec を使う計装テストにする（WAV の場合）。
+左右の合成音の受け入れ条件（requirements.md R3）は、手元で保存したファイルを標準の復号ツールで確かめるテストにする。
 
 ## 書き込みと同期
 
-- 保存先は MediaStore の `MediaStore.Audio.Media`、`RELATIVE_PATH` は `Recordings/ZenchordRecorder/`
+- 保存先は MediaStore の `MediaStore.Audio.Media`、`RELATIVE_PATH` は `Recordings/Zenchord/`
 - 録音を始めたときにエントリーを作り、そのまま書き続ける。`IS_PENDING` は使わない
   - `IS_PENDING` を付けると書いている間ほかのアプリから見えなくなるが、プロセスが落ちると付いたまま残る。保留中の項目には期限（`DATE_EXPIRES`）が付きうる（[MediaStore.MediaColumns](https://developer.android.com/reference/android/provider/MediaStore.MediaColumns#DATE_EXPIRES)）。期限で消える時期は確かめていない。受け取った分を失わないことを優先し、付けない
   - 代わりに、書いている途中のファイルがほかのアプリから見える。Ogg Opus なら途中の状態でも最後の完全なページまで再生できる
-- 1 ページ（1 秒分）を書くたびに `RecordingSink.sync()` で記憶装置まで書き出す。強制終了で失うのは最大で直近 1 秒分と BLE のスタックに残っている分（NEEDS CLARIFICATION: requirements.md R5 の許容損失）
+- 1 ページ（1 秒分）を書くたびに `RecordingSink.sync()` で記憶装置まで書き出す。強制終了で失うのは最大で直近 1 秒分と BLE のスタックに残っている分（requirements.md R5 の許容損失）
 - 空き容量が足りず書けないときは失敗として止め、書けた分を閉じる
 - アプリをアンインストールしても MediaStore のファイルは残る（[Access media files from shared storage](https://developer.android.com/training/data-storage/shared/media)）
 
@@ -136,11 +134,10 @@ Ogg Opus を選べば、保存に復号は要らない。WAV を選ぶ場合と�
 
 ### 機器の選び方
 
-NEEDS CLARIFICATION: requirements.md R1。
-提案は、初期は `BLUETOOTH_SCAN` でスキャンし、名前に `Zenchord` を含み主サービスを持つ機器に接続する（研究用コードと同じ手順）。
+接続のたびに `BLUETOOTH_SCAN` でスキャンし、名前に `Zenchord` を含み主サービスを持つ機器が1台ならそれに接続する（requirements.md R1。研究用コードと同じ手順）。
 Companion Device Manager（CDM）は、関連付けの画面を OS が出し、位置情報の権限が要らず、関連付けた機器があればバックグラウンドからフォアグラウンドサービスを始められる
 （[Bluetooth permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)・[Restrictions on starting a foreground service from the background](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start#background-start-restriction-exemptions)）。
-通話が始まったら自動で録音する、のような機能を将来入れるなら CDM が候補になる。初期は使わない。
+通話が始まったら自動で録音する、のような機能を将来入れるなら CDM が候補になる。今は使わない。
 
 ## フォアグラウンドサービス（app/service）
 
@@ -192,7 +189,6 @@ Companion Device Manager（CDM）は、関連付けの画面を OS が出し、�
 
 - 入れるもの: core の全部（通知の分解・状態機械・保存形式の書き出し）、app/ble、MediaStore への保存、1 画面（接続・録音開始・停止・状態・受信パケット数・経過時間）、フォアグラウンドサービスと通知、診断ログ
 - 入れないもの: 機器を覚える・自動接続・録音の一覧・設定画面
-- 保存形式が決まる前に作る場合は、受け取ったパケットを Ogg Opus で書く（形式の判断は確認の結果に影響しない）
 
 確認の順序（判定は診断ログの毎秒の受信数と、保存したファイルを聞いて行う）:
 

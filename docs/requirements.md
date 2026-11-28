@@ -27,7 +27,7 @@ BLE の手順と音声の形式は [protocol.md](protocol.md)、構成は [desig
 
 - 画面の操作で近くの Zenchord Buds を探して接続する
 - 接続の状態（探している・接続中・接続済み・切断）が画面で分かる
-- NEEDS CLARIFICATION: 機器の選び方。毎回探すか、前回の機器を覚えて自動で接続するか、Companion Device Manager で一度だけ関連付けるか（提案: 初期は毎回探し、見つかったのが1台ならそれに接続する。design.md「機器の選び方」）
+- 機器は接続のたびに探す。見つかったのが1台ならそれに接続する。前回の機器を覚えての自動接続・Companion Device Manager での関連付けはしない（design.md「機器の選び方」）
 
 ### R2 録音の開始と停止
 
@@ -38,23 +38,23 @@ BLE の手順と音声の形式は [protocol.md](protocol.md)、構成は [desig
 ### R3 ステレオのまま保存する
 
 - イヤホンが送るステレオの左右を入れ替えず、混ぜずに保存する（観測では 左 = 自分の声、右 = 相手側の音声）
-- NEEDS CLARIFICATION: 保存形式。WAV か Ogg Opus か（提案: Ogg Opus。受け取った Opus パケットを復号・再圧縮せずにそのまま格納する。比較は design.md「保存形式」）
-- NEEDS CLARIFICATION: ファイル名（提案: 録音開始の端末のローカル時刻で `yyyyMMdd-HHmmss` + 拡張子。同じ秒に重なったら `-2` を付ける）
+- 保存形式は Ogg Opus（拡張子 `.opus`）。受け取った Opus パケットを復号・再圧縮せずにそのまま格納する（WAV との比較は design.md「保存形式」）
+- ファイル名は録音開始の端末のローカル時刻で `yyyyMMdd-HHmmss.opus`。同じ秒に重なったら `-2` を付ける（`yyyyMMdd-HHmmss-2.opus`）
 
 ### R4 保存先
 
-- 端末の共有領域の `Recordings/ZenchordRecorder/` に保存する。アプリをアンインストールしても録音は消えない
+- 端末の共有領域の `Recordings/Zenchord/` に保存する。アプリをアンインストールしても録音は消えない
 - 保存先は MediaStore の音声のコレクションで、Android 10 以降は自分が作ったファイルの書き込みにストレージの権限は要らない（[Access your own media files](https://developer.android.com/training/data-storage/shared/media#storage-permission)）。`Recordings/` は Android 12（API 31）以降で使える（[Environment.DIRECTORY_RECORDINGS](https://developer.android.com/reference/android/os/Environment#DIRECTORY_RECORDINGS)）
 - 端末の外へは送らない
-- NEEDS CLARIFICATION: アプリの中で過去の録音の一覧・再生を出すか（提案: 出さない。端末のファイルアプリなどで開く。出す場合、再インストール後は以前の録音が前のインストールのものと扱われ、読むのに読み取りの権限が要る（同ページ））
+- アプリの中に過去の録音の一覧・再生は出さない。録音は端末のファイルアプリなどで開く。出すと、再インストール後は以前の録音が前のインストールのものと扱われ、読むのに読み取りの権限が要る（同ページ）
 
 ### R5 切断・失敗が分かり、受け取った分を失わない
 
 - 録音中の切断・コマンドの応答なし・書き込みの失敗が、画面（と通知）で分かる。何が起きたかを利用者に分かる言葉で出す
 - 切断・失敗で録音が終わっても、それまでに受け取った音声は保存先のファイルに残り、再生できる
 - アプリのプロセスが強制終了されても、それまでに書き込んだ分は再生できる形で残る
-- NEEDS CLARIFICATION: プロセスが強制終了されたときに失ってよい最大の長さ（提案: 直近 1 秒。design.md「書き込みと同期」）
-- NEEDS CLARIFICATION: 録音中に切断したあとの扱い。自動で再接続して録音を続けるか、続けるなら同じファイルか新しいファイルか（提案: 初期は自動で再接続しない。そのファイルを閉じて「中断」と表示し、利用者が録音をやり直すと新しいファイルになる）
+- プロセスが強制終了されたときに失ってよいのは直近 1 秒分まで。1 秒ごとに記憶装置へ同期する（design.md「書き込みと同期」）
+- 録音中に切断したら、自動で再接続しない。そのファイルを閉じて「中断」と表示する。利用者が録音をやり直すと新しいファイルになる
 
 ### R6 権限は最小限で、インターネットに出ない
 
@@ -98,7 +98,7 @@ BLE の手順と音声の形式は [protocol.md](protocol.md)、構成は [desig
 ### R8 対象の Android
 
 - 実機確認の対象は Android 17（API 37）
-- NEEDS CLARIFICATION: `minSdk` と `targetSdk`（提案: `minSdk` 31（`Recordings/` が使える最初の版）、`targetSdk` 37）
+- `minSdk` は 31（`Recordings/` が使える最初の版）、`targetSdk` は 37
 - NEEDS CLARIFICATION: `applicationId`（公開してよい名前空間を決める）
 
 ## 受け入れ条件
@@ -145,7 +145,7 @@ Then  状態が失敗になり、失敗の理由が「保存できない」に�
 
 Given 録音中にパケットを受け取り続けている
 When  直近の同期から 1 秒分のパケットを受け取る
-Then  そこまでの内容が記憶装置へ同期される（NEEDS CLARIFICATION: R5 の許容損失が決まってから値を確定する）
+Then  そこまでの内容が記憶装置へ同期される
 
 Given 未知の名前の通知・機器の識別値を含む通知
 When  録音中に受け取る
@@ -168,7 +168,7 @@ Then  画面に接続済みと出る
 R3・R4
 Given 接続済み
 When  録音を始め、話しながら端末で音を流し、1 分後に止める
-Then  Recordings/ZenchordRecorder/ に 1 分前後のファイルができ、端末の標準の手段で再生でき、左に自分の声、右に流した音が入っている
+Then  Recordings/Zenchord/ に 1 分前後のファイルができ、端末の標準の手段で再生でき、左に自分の声、右に流した音が入っている
 
 Given 録音したファイルがある
 When  アプリをアンインストールする
