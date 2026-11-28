@@ -15,7 +15,11 @@ class RecorderTest {
     private val clock = FakeClock()
     private val diag = RecordingDiagnostics()
 
-    private fun recorder(store: FakeStore = FakeStore()) = Recorder(link, store, clock, diag)
+    /** sdkkey の 16 バイト。ASCII の文字だけにして、送ったコマンドを文字列で比べられるようにする。 */
+    private val fixedKey = "0123456789abcdef".toByteArray(Charsets.US_ASCII)
+    private val handshake = listOf("*APP#authsn#", "*APP#sdkkey#0123456789abcdef#")
+
+    private fun recorder(store: FakeStore = FakeStore()) = Recorder(link, store, clock, diag, sdkKeys = { fixedKey })
 
     private fun ascii(s: String) = LinkEvent.Notification(s.toByteArray(Charsets.US_ASCII))
     private val startAck = ascii("*DEV#record#1#1#1#1#1#")
@@ -93,7 +97,7 @@ class RecorderTest {
         val r = recorder().connected()
 
         r.startRecording()
-        assertEquals(listOf("*APP#record#1#1#1#"), link.written)
+        assertEquals(handshake + "*APP#record#1#1#1#", link.written)
         assertEquals(RecorderState.Starting, r.state)
 
         r.onLinkEvent(startAck)
@@ -107,7 +111,7 @@ class RecorderTest {
         r.receive(SyntheticOpus.packets(50))
 
         r.stopRecording()
-        assertEquals(listOf("*APP#record#1#1#1#", "*APP#record#0#1#1#"), link.written)
+        assertEquals(handshake + listOf("*APP#record#1#1#1#", "*APP#record#0#1#1#"), link.written)
 
         r.onLinkEvent(stopAck)
         assertEquals(RecorderState.Saved("rec-1.opus", packets = 50, connected = true), r.state)
@@ -320,10 +324,10 @@ class RecorderTest {
         val r = recorder().connected()
 
         r.tickFor(14_750)
-        assertEquals(emptyList<String>(), link.written)
+        assertEquals(handshake, link.written)
 
         r.tickFor(250)
-        assertEquals(listOf(batteryQuery), link.written)
+        assertEquals(handshake + batteryQuery, link.written)
     }
 
     @Test
@@ -332,7 +336,7 @@ class RecorderTest {
 
         r.tickFor(60_000)
 
-        assertEquals(List(4) { batteryQuery }, link.written)
+        assertEquals(handshake + List(4) { batteryQuery }, link.written)
     }
 
     @Test
@@ -341,7 +345,7 @@ class RecorderTest {
 
         r.tickFor(15_000)
 
-        assertEquals(listOf("*APP#record#1#1#1#", batteryQuery), link.written)
+        assertEquals(handshake + listOf("*APP#record#1#1#1#", batteryQuery), link.written)
         assertEquals(RecorderState.Recording("rec-1.opus", packets = 0, elapsedMillis = 15_000), r.state)
     }
 
@@ -353,7 +357,7 @@ class RecorderTest {
 
         r.tickFor(15_000)
 
-        assertEquals(listOf("*APP#record#1#1#1#", "*APP#record#0#1#1#", batteryQuery), link.written)
+        assertEquals(handshake + listOf("*APP#record#1#1#1#", "*APP#record#0#1#1#", batteryQuery), link.written)
     }
 
     @Test
@@ -364,7 +368,7 @@ class RecorderTest {
 
         r.tickFor(20_000)
 
-        assertEquals(listOf(batteryQuery), link.written)
+        assertEquals(handshake + batteryQuery, link.written)
     }
 
     @Test
@@ -375,6 +379,33 @@ class RecorderTest {
 
         r.tickFor(20_000)
 
-        assertEquals(listOf(batteryQuery), link.written)
+        assertEquals(handshake + batteryQuery, link.written)
+    }
+
+    // 接続直後のハンドシェイク（docs/design.md「接続直後のハンドシェイク」）
+
+    @Test
+    fun `購読まで終えた場合_authsnのあとに23と0xFFを含む16バイトを挟んだsdkkeyが送られる`() {
+        val key = byteArrayOf(0x23, 0xFF.toByte(), 0x00, 0x7F, 0x80.toByte(), 0x2A, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x23)
+        Recorder(link, FakeStore(), clock, diag, sdkKeys = { key }).connected()
+
+        assertEquals(
+            listOf("*APP#authsn#".toByteArray(Charsets.US_ASCII).toList(), "*APP#sdkkey#".toByteArray(Charsets.US_ASCII).toList() + key.toList() + '#'.code.toByte()),
+            link.writtenBytes.map { it.toList() },
+        )
+    }
+
+    @Test
+    fun `切断のあと接続し直した場合_ハンドシェイクが2つ目の16バイトでもう一度送られる`() {
+        val keys = ArrayDeque(listOf("AAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBB").map { it.toByteArray(Charsets.US_ASCII) })
+        val r = Recorder(link, FakeStore(), clock, diag, sdkKeys = { keys.removeFirst() }).connected()
+        r.onLinkEvent(LinkEvent.Disconnected)
+
+        r.connected()
+
+        assertEquals(
+            listOf("*APP#authsn#", "*APP#sdkkey#AAAAAAAAAAAAAAAA#", "*APP#authsn#", "*APP#sdkkey#BBBBBBBBBBBBBBBB#"),
+            link.written,
+        )
     }
 }

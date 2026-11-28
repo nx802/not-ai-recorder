@@ -21,6 +21,8 @@ class Recorder(
     private val clock: Clock,
     private val diagnostics: Diagnostics = Diagnostics.NONE,
     private val serials: () -> Int = { kotlin.random.Random.nextInt() },
+    /** 接続のたびに sdkkey で送る [Commands.SDK_KEY_BYTES] バイトを作る。 */
+    private val sdkKeys: () -> ByteArray = { kotlin.random.Random.nextBytes(Commands.SDK_KEY_BYTES) },
 ) {
     var state: RecorderState = RecorderState.Idle
         private set
@@ -109,7 +111,14 @@ class Recorder(
             readyAt = now
             nextBatteryQueryAt = now + BATTERY_QUERY_INTERVAL_MILLIS
             moveTo(RecorderState.Connected)
+            sendHandshake()
         }
+    }
+
+    /** 接続済みになった直後に一度だけ送る（docs/design.md「接続直後のハンドシェイク」）。応答は待たない。 */
+    private fun sendHandshake() {
+        link.write(Commands.QUERY_AUTHSN)
+        link.write(Commands.sdkKey(sdkKeys()))
     }
 
     /** 接続中は電池の問い合わせを定期的に送る（docs/design.md「電池の定期問い合わせ」）。 */

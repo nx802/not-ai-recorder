@@ -15,6 +15,7 @@ import android.os.SystemClock
 import io.github.nx802.zenchordrecorder.R
 import io.github.nx802.zenchordrecorder.ble.GattZenchordLink
 import io.github.nx802.zenchordrecorder.core.diag.DiagEvent
+import io.github.nx802.zenchordrecorder.core.protocol.Commands
 import io.github.nx802.zenchordrecorder.core.recording.Failure
 import io.github.nx802.zenchordrecorder.core.recording.Recorder
 import io.github.nx802.zenchordrecorder.core.recording.RecorderState
@@ -22,6 +23,7 @@ import io.github.nx802.zenchordrecorder.diag.AppDiagnostics
 import io.github.nx802.zenchordrecorder.diag.DiagnosticsFactory
 import io.github.nx802.zenchordrecorder.storage.MediaStoreRecordingStore
 import io.github.nx802.zenchordrecorder.ui.StatusText
+import java.security.SecureRandom
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +40,7 @@ class RecorderService : Service() {
     private lateinit var recorder: Recorder
     private lateinit var diagnostics: AppDiagnostics
     private lateinit var notifications: NotificationManager
+    private val secureRandom = SecureRandom()
     private var shownText: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -54,6 +57,7 @@ class RecorderService : Service() {
             store = MediaStoreRecordingStore(contentResolver),
             clock = { SystemClock.elapsedRealtime() },
             diagnostics = diagnostics,
+            sdkKeys = { ByteArray(Commands.SDK_KEY_BYTES).also(secureRandom::nextBytes) },
         )
         recorder.onStateChanged = ::onState
         handler.post(ticker)

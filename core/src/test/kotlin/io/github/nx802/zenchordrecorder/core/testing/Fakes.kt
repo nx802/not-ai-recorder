@@ -10,6 +10,7 @@ import java.io.IOException
 
 class FakeLink : ZenchordLink {
     val written = mutableListOf<String>()
+    val writtenBytes = mutableListOf<ByteArray>()
     var connects = 0
     var disconnects = 0
 
@@ -19,6 +20,7 @@ class FakeLink : ZenchordLink {
 
     override fun write(command: ByteArray) {
         written += command.toString(Charsets.US_ASCII)
+        writtenBytes += command.copyOf()
     }
 
     override fun disconnect() {
