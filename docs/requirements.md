@@ -99,7 +99,7 @@ BLE の手順と音声の形式は [protocol.md](protocol.md)、構成は [desig
 
 - 実機確認の対象は Android 17（API 37）
 - `minSdk` は 31（`Recordings/` が使える最初の版）、`targetSdk` は 37
-- NEEDS CLARIFICATION: `applicationId`（公開してよい名前空間を決める）
+- `applicationId` は `io.github.nx802.zenchordrecorder`
 
 ## 受け入れ条件
 

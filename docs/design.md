@@ -63,10 +63,12 @@ interface Clock { fun nowMillis(): Long }  // 応答待ち・同期の間隔・�
                      録音中で 書き込み失敗 ──▶ 失敗（書けた分を閉じる）
 ```
 
+- 接続中は、機器を探している間（スキャン）と GATT の接続を進めている間を分けて表示する（requirements.md R1 の「探している」と「接続中」）
 - 開始待ちで `record#1` の応答が来たら録音中へ。応答より先に音声の通知が来た場合も録音中へ進め、その事実を診断ログに残す（protocol.md では順序を確かめていない）
-- 開始の応答の待ち時間は 3 秒（提案。観測では送ってから約 0.03 秒で応答した）
+- 開始の応答の待ち時間は 3 秒（観測では送ってから約 0.03 秒で応答した）。停止の応答の待ち時間も同じ 3 秒にする
 - 停止待ちで応答が来なくても、待ち時間が過ぎたらファイルを閉じて保存済みにする。停止を操作した時点で利用者の意図は止めることなので、応答の有無で録音を失わない
 - 停止待ちのあいだに届いた音声もファイルに入れる
+- 書き込みが失敗したら、ファイルを閉じたうえで停止のコマンドを送る（イヤホンに送り続けさせない）
 - 中断・失敗のときもファイルは必ず閉じる（閉じる前に同期する）。「受け取った分を失わない」は、閉じ忘れの経路が無いことを状態機械のテストで確かめる
 - 中断・失敗・保存済みのあとは接続済み（切断していれば待機）へ戻り、次の録音は新しいファイルになる
 - 自動の再接続はしない（requirements.md R5）
@@ -94,7 +96,7 @@ Ogg Opus の決め事:
 - OpusHead: version 1、チャンネル数 2、チャンネルマッピング 0、入力サンプルレート 0（不明。RFC 7845 §5.1 で「指定なし」）、出力ゲイン 0
 - pre-skip は 0 にする。イヤホンの符号器の遅延は分からず、0 でも冒頭の数ミリ秒に符号器の遅延分が残るだけで、音は失わない
 - OpusTags: vendor 文字列はアプリ名だけ。機器の識別値・端末名を入れない
-- 1ページに 50 パケット（1 秒分）を入れる。ページを閉じるたびに同期する（「書き込みと同期」）
+- 1ページに 1 秒分（48000 サンプル/チャンネル。観測の形式では 50 パケット）を入れる。ページを閉じるたびに同期する（「書き込みと同期」）
 - granule position は格納したパケットの数 × 960 で進める（パケットの長さを TOC から求める。protocol.md の観測では常に 20 ms）
 - パケットの長さが 80 以外・TOC が観測と違うものも、そのまま格納し、診断ログに数を残す。中身の正しさをアプリが判断しない
 
@@ -110,9 +112,9 @@ Ogg Opus の決め事:
 | 結果の再現性 | 端末の復号器の実装による | 同じライブラリならどこでも同じ |
 | 費用 | APK は増えない | NDK が要る。APK が ABI ごとに増える（大きさは未測定）。Android 17 を対象にすると、`System.load()` で読み込むネイティブファイルは読み取り専用でなければならない（[Safer Native DCL](https://developer.android.com/about/versions/17/behavior-changes-17#safer-dcl)） |
 
-**提案: 復号が要るときは MediaCodec を使う。** ビルドを Kotlin だけに保てるため。
+**決定: 復号が要るときは MediaCodec を使う。** ビルドを Kotlin だけに保てるため。今の Ogg Opus の保存では復号しない。
 復号の部分は `OpusDecoder` という境界の向こうに置き、core の単体テストでは復号を通さない（パケットの格納と順序を確かめる）。
-左右の合成音の受け入れ条件（requirements.md R3）は、手元で保存したファイルを標準の復号ツールで確かめるテストにする。
+左右の合成音の受け入れ条件（requirements.md R3）は、手元で保存したファイルを ffmpeg で復号して確かめるテストにする。アプリと同じ作りの読み手で確かめると、書き手と読み手が同じ誤りをしたときに気づけないため。
 
 ## 書き込みと同期
 
@@ -127,14 +129,16 @@ Ogg Opus の決め事:
 ## BLE の実装（app/ble）
 
 - protocol.md の手順に従う: `connectGatt` → サービス探索 → UUID の確認 → `requestMtu(517)` → `onMtuChanged` で 101 以上を確かめる → CCCD を書いて通知を購読 → Ready
-- 通知は `onCharacteristicChanged(gatt, characteristic, value)`（API 33 以降の形）で受け、`value` を写してからキューへ積む
+- 通知は API 33 以降の `onCharacteristicChanged(gatt, characteristic, value)` と、API 31・32 向けの旧形 `onCharacteristicChanged(gatt, characteristic)`（値は `characteristic.getValue()`）の両方を受け、値を写してから同じ処理へ流す（`minSdk` が 31 のため）。API 33 以降は新しい形だけが呼ばれ、旧形は呼ばれないので、二重には届かない
+- CCCD とコマンドの書き込みも、API 33 以降は値を引数で渡す形、API 31・32 は旧形を使う
 - コマンドの書き込みは1件ずつ。前の書き込みの完了を待ってから次を送る
 - `BluetoothDevice` や `BluetoothGatt` を文字列にしてログへ出さない（アドレスが入る）
 - Android 17 の Bluetooth の変更のうち、この設計に関わるものは見当たらない（[Behavior changes: all apps](https://developer.android.com/about/versions/17/behavior-changes-all) の Connectivity はボンド喪失時の自動再ペアリング、[apps targeting 17](https://developer.android.com/about/versions/17/behavior-changes-17) の Connectivity は RFCOMM ソケットの `read()`。どちらも GATT の通知には触れていない）
 
 ### 機器の選び方
 
-接続のたびに `BLUETOOTH_SCAN` でスキャンし、名前に `Zenchord` を含み主サービスを持つ機器が1台ならそれに接続する（requirements.md R1。研究用コードと同じ手順）。
+接続のたびに `BLUETOOTH_SCAN` で 3 秒スキャンし、名前に `Zenchord` を含み主サービスを持つ機器が1台ならそれに接続する（requirements.md R1。研究用コードと同じ手順）。
+見つからないとき・2台以上見つかったときは接続せず失敗とし、どちらだったかを画面に出す。
 Companion Device Manager（CDM）は、関連付けの画面を OS が出し、位置情報の権限が要らず、関連付けた機器があればバックグラウンドからフォアグラウンドサービスを始められる
 （[Bluetooth permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)・[Restrictions on starting a foreground service from the background](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start#background-start-restriction-exemptions)）。
 通話が始まったら自動で録音する、のような機能を将来入れるなら CDM が候補になる。今は使わない。
@@ -165,17 +169,29 @@ Companion Device Manager（CDM）は、関連付けの画面を OS が出し、�
 
 ## 署名とビルド
 
-- アプリ専用の署名鍵を1つ作り、debug・release を含むすべてのビルドを同じ鍵で署名する。どこでビルドしても上書きインストールを続けられるようにするため
-- 鍵はリポジトリに入れない。鍵の置き場所とパスワードは環境変数か git 管理外の `local.properties` で渡す。リポジトリには項目名とダミー値だけを置く
-- 鍵が渡されないときは、単体テスト（`test`）は通り、APK の組み立て（`assemble`）は失敗する。黙って別の鍵で署名しない（上書きインストールができない APK を作らないため）
+- アプリ専用の署名鍵を1つ作り、実機に入れるビルドは debug・release とも同じ鍵で署名する。どこでビルドしても上書きインストールを続けられるようにするため
+- 鍵はリポジトリに入れない。鍵は次の環境変数で渡す
+
+| 環境変数 | 中身 |
+|---|---|
+| `ZR_KEYSTORE` | キーストアのファイルのパス |
+| `ZR_KEYSTORE_PASSWORD` | キーストアのパスワード |
+| `ZR_KEY_ALIAS` | 鍵の別名 |
+| `ZR_KEY_PASSWORD` | 鍵のパスワード |
+
+- 4つがそろっていれば、debug・release ともその鍵で署名する
+- 1つも無ければ、debug・release とも Android の既定の debug 鍵で署名する。鍵を持たない環境でもビルドとテストが通るようにするため。この APK は、専用の鍵で署名したものの上には上書きインストールできない
+- 一部だけがあるときはビルドを失敗させる（設定の漏れで、気づかずに既定の鍵で署名しないため）
 - debug と release は同じ `applicationId` にする（同じ鍵なので入れ替えて上書きできる）
-- 言語は Kotlin、ビルドは Gradle（Kotlin DSL）。画面は Jetpack Compose（提案）
+- 言語は Kotlin、ビルドは Gradle（Kotlin DSL）。画面は Jetpack Compose
 - 依存はネットワークや解析の機能を持たないものに限る。マージ後のマニフェストの権限を確かめるテストを置く（requirements.md R6 の受け入れ条件）
 
 ## テスト
 
 - core: JVM の単体テスト。偽物の `ZenchordLink`・メモリの `RecordingSink`・手で進める `Clock` を使う
-- 音声のテストデータは合成したものだけを使う（左右で周波数の違う正弦波を、観測と同じ形式の Opus パケット（CELT・全帯域・20 ms・ステレオ・80 バイト）に符号化したもの）。合成の手順もリポジトリに置く。実機で録った受信データはリポジトリに入れない
+- 音声のテストデータは合成したものだけを使う（左右で周波数の違う正弦波を、観測と同じ形式の Opus パケット（先頭バイト 0xBC: CELT・広帯域・20 ms・ステレオ・80 バイト）に符号化したもの）。合成はテストの中で行い、その手順もリポジトリに置く。実機で録った受信データはリポジトリに入れない
+- 合成の符号化には Java だけで書かれた Opus の実装（Concentus）を、テストの依存としてだけ使う。アプリには入らない
+- 保存したファイルの確かめには ffmpeg を使う（「Opus の復号」）。テストを動かす環境に ffmpeg が要る
 - app: 権限のテストのほかは実機で確かめる（requirements.md「実機で判定する」）
 
 ## 最初の実機確認の構成
