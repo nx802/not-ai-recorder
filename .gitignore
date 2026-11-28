@@ -3,3 +3,7 @@ CLAUDE.local.md
 logs/
 .claude/settings.local.json
 .claude/plans/
+.gradle/
+.kotlin/
+build/
+local.properties
