@@ -28,6 +28,13 @@
 
     <application
         android:allowBackup="false"
-        android:label="Zenchord Recorder" />
+        android:label="@string/app_name">
+
+        <service
+            android:name=".service.RecorderService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+    </application>
 
 </manifest>

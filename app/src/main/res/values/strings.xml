@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Zenchord Recorder</string>
+
+    <string name="action_stop">録音停止</string>
+
+    <string name="state_idle">接続していません</string>
+    <string name="state_searching">Zenchord Buds を探しています</string>
+    <string name="state_connecting">接続しています</string>
+    <string name="state_connected">接続しました</string>
+    <string name="state_disconnected">接続が切れました</string>
+    <string name="state_starting">録音を始めています</string>
+    <string name="state_recording">録音中です</string>
+    <string name="state_stopping">録音を止めています</string>
+    <string name="state_saved">録音を保存しました</string>
+    <string name="state_interrupted">接続が切れたため、録音を中断しました。ここまでの録音は保存されています</string>
+    <string name="state_failed">失敗しました</string>
+    <string name="state_failed_kept">ここまでの録音は保存されています</string>
+
+    <string name="failure_no_response">イヤホンから応答がありません</string>
+    <string name="failure_cannot_save">録音を保存できません。端末の空き容量を確かめてください</string>
+    <string name="failure_bluetooth_off">Bluetooth がオフになっています</string>
+    <string name="failure_permission_denied">Bluetooth の使用が許可されていません</string>
+    <string name="failure_device_not_found">Zenchord Buds が見つかりません。イヤホンをケースから出してください</string>
+    <string name="failure_multiple_devices">Zenchord Buds が複数見つかりました。使わないイヤホンはケースに戻してください</string>
+    <string name="failure_connect_failed">Zenchord Buds に接続できませんでした</string>
+    <string name="failure_service_missing">見つかった機器は録音に対応していません</string>
+    <string name="failure_subscribe_failed">音声の受信を始められませんでした</string>
+    <string name="failure_mtu_too_small">この端末では音声を受信できません（MTU が足りません）</string>
+
+
+    <string name="channel_recording">録音の状態</string>
+    <string name="channel_alerts">録音の中断と失敗</string>
+</resources>
