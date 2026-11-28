@@ -302,4 +302,79 @@ class RecorderTest {
         assertEquals(RecorderState.Recording("rec-2.opus", packets = 0, elapsedMillis = 0), r.state)
         assertEquals(2, link.connects)
     }
+
+    // 接続の維持（docs/design.md「電池の定期問い合わせ」）
+
+    private val batteryQuery = "*APP#battery#"
+
+    /** サービスと同じく 250 ミリ秒ごとに tick を呼びながら時計を進める。 */
+    private fun Recorder.tickFor(millis: Long) {
+        repeat((millis / 250).toInt()) {
+            clock.advance(250)
+            tick()
+        }
+    }
+
+    @Test
+    fun `接続済みになってから14750ミリ秒では電池の問い合わせが送られず_15秒で1回送られる`() {
+        val r = recorder().connected()
+
+        r.tickFor(14_750)
+        assertEquals(emptyList<String>(), link.written)
+
+        r.tickFor(250)
+        assertEquals(listOf(batteryQuery), link.written)
+    }
+
+    @Test
+    fun `接続済みのまま60秒たった場合_電池の問い合わせが4回送られる`() {
+        val r = recorder().connected()
+
+        r.tickFor(60_000)
+
+        assertEquals(List(4) { batteryQuery }, link.written)
+    }
+
+    @Test
+    fun `録音中に15秒たった場合_開始のコマンドのあとに電池の問い合わせが送られる`() {
+        val r = recorder().recording()
+
+        r.tickFor(15_000)
+
+        assertEquals(listOf("*APP#record#1#1#1#", batteryQuery), link.written)
+        assertEquals(RecorderState.Recording("rec-1.opus", packets = 0, elapsedMillis = 15_000), r.state)
+    }
+
+    @Test
+    fun `録音を保存したあと接続したまま15秒たった場合_停止のコマンドのあとに電池の問い合わせが送られる`() {
+        val r = recorder().recording()
+        r.stopRecording()
+        r.onLinkEvent(stopAck)
+
+        r.tickFor(15_000)
+
+        assertEquals(listOf("*APP#record#1#1#1#", "*APP#record#0#1#1#", batteryQuery), link.written)
+    }
+
+    @Test
+    fun `接続済みになってから20秒で接続が切れた場合_その後20秒たっても電池の問い合わせは切断前の1回のまま`() {
+        val r = recorder().connected()
+        r.tickFor(20_000)
+        r.onLinkEvent(LinkEvent.Disconnected)
+
+        r.tickFor(20_000)
+
+        assertEquals(listOf(batteryQuery), link.written)
+    }
+
+    @Test
+    fun `接続済みになってから20秒で切断を操作した場合_その後20秒たっても電池の問い合わせは切断前の1回のまま`() {
+        val r = recorder().connected()
+        r.tickFor(20_000)
+        r.disconnect()
+
+        r.tickFor(20_000)
+
+        assertEquals(listOf(batteryQuery), link.written)
+    }
 }

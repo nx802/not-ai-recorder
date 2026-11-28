@@ -36,6 +36,9 @@ sealed interface DiagEvent {
     /** 書き込みの失敗。[message] は例外のメッセージ。 */
     data class WriteFailed(val type: String, val message: String?) : DiagEvent
 
+    /** 接続済み（Ready）の後にイヤホン側から接続が切れた。[sinceReadyMillis] は接続済みになってからの経過時間。 */
+    data class LinkLost(val sinceReadyMillis: Long) : DiagEvent
+
     /** app/ble の出来事（接続状態・GATT のステータスコードなど）。機器の識別値を入れない。 */
     data class Link(val message: String) : DiagEvent
 }

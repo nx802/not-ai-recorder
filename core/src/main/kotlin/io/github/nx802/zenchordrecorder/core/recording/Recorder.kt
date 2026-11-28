@@ -31,10 +31,15 @@ class Recorder(
     private var writer: OggOpusWriter? = null
     private var fileName = ""
     private var packets = 0
+
+    /** 接続済み（Ready）になった時刻。接続が無ければ null。 */
+    private var readyAt: Long? = null
+    private var nextBatteryQueryAt = 0L
     private val stats = PacketStats()
 
     fun connect() {
         if (!state.canConnect) return
+        readyAt = null
         moveTo(RecorderState.Searching)
         link.connect()
     }
@@ -45,6 +50,7 @@ class Recorder(
             is RecorderState.Recording, is RecorderState.Stopping -> finish(RecorderState.Saved(fileName, packets, connected = false))
             else -> if (state.canConnect) return else moveTo(RecorderState.Idle)
         }
+        readyAt = null
         link.disconnect()
     }
 
@@ -64,6 +70,7 @@ class Recorder(
 
     /** 応答の待ち時間と経過時間を進める。サービスが定期的に呼ぶ。 */
     fun tick() {
+        queryBatteryIfDue()
         val waited = clock.nowMillis() - commandSentAt
         when (state) {
             RecorderState.Starting -> if (waited >= RESPONSE_TIMEOUT_MILLIS) {
@@ -98,11 +105,25 @@ class Recorder(
             moveTo(RecorderState.Failed(Failure.MTU_TOO_SMALL, fileName = null, connected = false))
             link.disconnect()
         } else {
+            val now = clock.nowMillis()
+            readyAt = now
+            nextBatteryQueryAt = now + BATTERY_QUERY_INTERVAL_MILLIS
             moveTo(RecorderState.Connected)
         }
     }
 
+    /** 接続中は電池の問い合わせを定期的に送る（docs/design.md「電池の定期問い合わせ」）。 */
+    private fun queryBatteryIfDue() {
+        if (readyAt == null) return
+        val now = clock.nowMillis()
+        if (now < nextBatteryQueryAt) return
+        nextBatteryQueryAt = now + BATTERY_QUERY_INTERVAL_MILLIS
+        link.write(Commands.QUERY_BATTERY)
+    }
+
     private fun onDisconnected() {
+        readyAt?.let { diagnostics.record(DiagEvent.LinkLost(sinceReadyMillis = clock.nowMillis() - it)) }
+        readyAt = null
         when (state) {
             RecorderState.Searching, RecorderState.Connecting ->
                 moveTo(RecorderState.Failed(Failure.CONNECT_FAILED, fileName = null, connected = false))
@@ -222,6 +243,9 @@ class Recorder(
 
     companion object {
         const val RESPONSE_TIMEOUT_MILLIS = 3_000L
+
+        /** 接続から約 60 秒の切断の切り分けに使う間隔（docs/protocol.md「接続の維持」）。 */
+        const val BATTERY_QUERY_INTERVAL_MILLIS = 15_000L
 
         /** 音声の通知 98 バイト + ATT のヘッダー 3 バイト（docs/protocol.md「ATT MTU」）。 */
         const val MIN_MTU = 101

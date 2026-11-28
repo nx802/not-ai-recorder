@@ -76,4 +76,28 @@ class RecorderDiagnosticsTest {
 
         assertEquals(listOf(50, 0), summaries().map { it.packets })
     }
+
+    @Test
+    fun `録音中に接続済みから59500ミリ秒でイヤホン側から切断された場合_経過59500ミリ秒が診断に残る`() {
+        clock.advance(59_500)
+
+        recorder.onLinkEvent(LinkEvent.Disconnected)
+
+        assertEquals(listOf(DiagEvent.LinkLost(sinceReadyMillis = 59_500)), diag.events.filterIsInstance<DiagEvent.LinkLost>())
+    }
+
+    @Test
+    fun `録音していない接続済みから60秒でイヤホン側から切断された場合_経過60000ミリ秒が診断に残る`() {
+        val idleDiag = RecordingDiagnostics()
+        val r = Recorder(FakeLink(), FakeStore(), clock, idleDiag)
+        r.connect()
+        r.onLinkEvent(LinkEvent.DeviceFound)
+        clock.advance(1_200) // GATT の接続とサービス探索にかかる時間。経過には入らない
+        r.onLinkEvent(LinkEvent.Ready(mtu = 517))
+        clock.advance(60_000)
+
+        r.onLinkEvent(LinkEvent.Disconnected)
+
+        assertEquals(listOf(DiagEvent.LinkLost(sinceReadyMillis = 60_000)), idleDiag.events.filterIsInstance<DiagEvent.LinkLost>())
+    }
 }
