@@ -1,0 +1,240 @@
+# 設計
+
+要件は [requirements.md](requirements.md)、BLE の契約は [protocol.md](protocol.md)。
+`NEEDS CLARIFICATION:` は未決の項目。
+
+## 方針
+
+- 受信データの処理（通知の分解・ファイルへの書き込み・録音の状態遷移）は Android に依存しない Kotlin のモジュールに置き、JVM の単体テストで確かめる
+- BLE は差し替え可能な境界の向こうに置く。テストでは偽物の BLE を使い、通知の列・切断・応答なしを好きな順で起こす
+- Android の部品（BLE・サービス・MediaStore・画面）は、境界の実装と配線だけにして薄く保つ。ここは実機で確かめる
+
+## モジュール
+
+```
+core/   Kotlin/JVM。Android の API を使わない
+  protocol    コマンドの組み立て、通知の分解（protocol.md）
+  recording   録音の状態機械（入力: 操作・BLE のイベント・時計、出力: 送るコマンド・書き込み・表示の状態）
+  container   保存形式の書き出し（Ogg Opus のページの組み立て・CRC・granule position）
+  diag        診断の出来事の型と集計（毎秒の受信数など）。書き出し先は外から渡す
+app/    Android
+  ble         境界 ZenchordLink の実装（BluetoothGatt）
+  service     フォアグラウンドサービス。状態機械を持ち、BLE と書き込み先を配線する
+  storage     MediaStore への書き込み先の実装
+  ui          画面と通知
+  diag        開発用ビルドだけの診断ログのファイル書き出し
+```
+
+core の境界（名前は仮）:
+
+```kotlin
+interface ZenchordLink {           // BLE の境界。app/ble が実装し、テストは偽物を使う
+    fun connect()
+    fun write(command: ByteArray)  // Write Without Response
+    fun disconnect()
+    // 出来事は LinkEvent として順に届く:
+    // Ready(mtu) / Notification(bytes) / Disconnected(reason) / Failed(reason)
+}
+
+interface RecordingSink {          // 書き込み先。app/storage が MediaStore で実装し、テストはメモリで実装する
+    fun write(bytes: ByteArray)
+    fun sync()                     // 記憶装置まで書き出す（FileDescriptor.sync 相当）
+    fun close()
+}
+
+interface Clock { fun nowMillis(): Long }  // 応答待ち・同期の間隔・経過時間。テストは手で進める
+```
+
+- BLE のコールバックは Binder のスレッドから来る。app/ble は受けた出来事を1本のキュー（単一スレッドのディスパッチャー）へ積み、状態機械はそのキューの上だけで動かす。状態機械にロックを持ち込まない
+- ファイルの書き込みも同じキューの上で行う。1パケット 80 バイト・毎秒約 50 個なので、同期の時だけ待ちが出る。待ちが受信を遅らせると診断ログで分かったら、書き込みを別のキューへ分ける
+
+## 録音の状態遷移
+
+状態名は設計上の仮の名前で、画面の文言は別に決める。
+
+```
+待機 ──接続──▶ 接続中 ──Ready──▶ 接続済み ──録音開始──▶ 開始待ち ──開始の応答──▶ 録音中
+                 │                    ▲                     │                        │
+                 │失敗/切断            │保存済み・中断から     │応答なし(待ち時間)       │録音停止
+                 ▼                    │                     ▼                        ▼
+               失敗                    └──────────────── 失敗                      停止待ち ──停止の応答/待ち時間──▶ 保存済み
+                                                                                     │
+                     録音中・停止待ちで 切断 ──▶ 中断（ファイルを閉じる）                │切断 ──▶ 保存済み
+                     録音中で 書き込み失敗 ──▶ 失敗（書けた分を閉じる）
+```
+
+- 接続中は、機器を探している間（スキャン）と GATT の接続を進めている間を分けて表示する（requirements.md R1 の「探している」と「接続中」）
+- 開始待ちで `record#1` の応答が来たら録音中へ。応答より先に音声の通知が来た場合も録音中へ進め、その事実を診断ログに残す（protocol.md では順序を確かめていない）
+- 開始の応答の待ち時間は 3 秒（観測では送ってから約 0.03 秒で応答した）。停止の応答の待ち時間も同じ 3 秒にする
+- 停止待ちで応答が来なくても、待ち時間が過ぎたらファイルを閉じて保存済みにする。停止を操作した時点で利用者の意図は止めることなので、応答の有無で録音を失わない
+- 停止待ちのあいだに届いた音声もファイルに入れる
+- 書き込みが失敗したら、ファイルを閉じたうえで停止のコマンドを送る（イヤホンに送り続けさせない）
+- 中断・失敗のときもファイルは必ず閉じる（閉じる前に同期する）。「受け取った分を失わない」は、閉じ忘れの経路が無いことを状態機械のテストで確かめる
+- 中断・失敗・保存済みのあとは接続済み（切断していれば待機）へ戻り、次の録音は新しいファイルになる
+- 自動の再接続はしない（requirements.md R5）
+
+### 接続直後のハンドシェイク
+
+接続から約 60 秒でイヤホン側が切断する事象（protocol.md「接続の維持」）を避けるため、接続済みになった時点（Ready）で一度だけ `*APP#authsn#`、`*APP#sdkkey#<16 バイト>#` の順に送る。
+
+- 16 バイトは接続のたびに作る乱数（app は `SecureRandom`）で確定とする。機器は内容を検証せず、乱数で接続を維持できる（protocol.md「接続の維持」）。公式アプリの値を再現しないので、認証値・鍵をアプリにもリポジトリにも持たない
+- 作り方は core の外から渡す（テストは固定の値を渡す）
+- 応答 `*DEV#authsn#…`・`*DEV#sdkkey#…` は、ほかの通知と同じく名前だけを診断ログに残す（値は識別値を含むため書かない）
+- 応答を待たずに次へ進む。応答が来なくても録音の操作は止めない
+
+### 電池の定期問い合わせ
+
+接続から約 60 秒でイヤホン側が切断する事象（protocol.md「接続の維持」）の切り分けのため、接続中は `*APP#battery#` を定期的に送る。
+
+- 接続済みになった時点（Ready）から 15 秒ごとに送る。録音中・開始待ち・停止待ちも送る。切断したら止める
+- 間隔は 15 秒（切断までの約 60 秒のあいだに4回送る）。イヤホンが求める間隔があるかは分かっていない
+- 応答 `*DEV#battery#…` は、ほかの通知と同じく名前だけを診断ログに残す（値は書かない）
+- 診断ログには、イヤホン側から切断されたとき（Ready の後の切断・接続の失敗）に、Ready からの経過時間を残す
+
+## 保存形式
+
+Ogg Opus にする（requirements.md R3）。WAV との比較:
+
+| | WAV（PCM 16 bit・48 kHz・2 ch） | Ogg Opus（受け取ったパケットをそのまま格納） |
+|---|---|---|
+| 1 時間の大きさ | 約 691 MB（192,000 B/s） | 約 15 MB（パケット 4,000 B/s + Ogg の枠） |
+| 音質 | 復号した PCM。これ以上は劣化しない | イヤホンが送った符号そのもの。再圧縮しないので劣化しない |
+| アプリでの復号 | 要る（下の「Opus の復号」） | 要らない |
+| 途中で止まったとき | ヘッダーの長さの欄を最後に書き直す形式なので、強制終了すると長さが 0 のまま残る。次の起動で直す処理が要る | ページ単位で自己完結する。最後の完全なページまで再生できる（[RFC 7845 §3](https://www.rfc-editor.org/rfc/rfc7845#section-3) は「終わりの印の無いストリーム」への対応を復号側に求めている） |
+| 欠落の扱い | 無音や補間で埋めて時間を合わせられる | 欠落を埋めるには補間を求めるパケットを入れる必要がある。granule position は格納したパケットのサンプル数しか進められない（RFC 7845 §4.1） |
+| 再生できる場所 | ほぼどこでも | Android は Ogg・Opus に対応（[Supported media formats](https://developer.android.com/media/platform/supported-formats)）。PC 側の再生ソフトは未確認 |
+| 実装の量 | 書き出しは簡単。復号が重い | Ogg のページ・CRC・ヘッダー（OpusHead・OpusTags）を自前で書く。数百行の見込みで、JVM でテストできる |
+
+**決定: Ogg Opus（拡張子 `.opus`、MIME `audio/ogg`。RFC 7845 §9 の推奨）。**
+理由は、復号をアプリの保存経路から外せること（実機依存の部品が減る）、強制終了に強いこと、1 時間で約 15 MB に収まること。
+MediaMuxer にも Ogg の出力はあるが、`stop()` まで中身の正しさが保証されず、JVM でテストできないので使わない。
+
+Ogg Opus の決め事:
+
+- OpusHead: version 1、チャンネル数 2、チャンネルマッピング 0、入力サンプルレート 0（不明。RFC 7845 §5.1 で「指定なし」）、出力ゲイン 0
+- pre-skip は 0 にする。イヤホンの符号器の遅延は分からず、0 でも冒頭の数ミリ秒に符号器の遅延分が残るだけで、音は失わない
+- OpusTags: vendor 文字列はアプリ名だけ。機器の識別値・端末名を入れない
+- 1ページに 1 秒分（48000 サンプル/チャンネル。観測の形式では 50 パケット）を入れる。ページを閉じるたびに同期する（「書き込みと同期」）
+- granule position は格納したパケットの数 × 960 で進める（パケットの長さを TOC から求める。protocol.md の観測では常に 20 ms）
+- パケットの長さが 80 以外・TOC が観測と違うものも、そのまま格納し、診断ログに数を残す。中身の正しさをアプリが判断しない
+
+## Opus の復号
+
+保存は Ogg Opus なので、復号は要らない。将来、受信中の音量の表示などで復号が要る場合に備えて比べる。
+
+| | MediaCodec（Android の復号器） | libopus を同梱（NDK・JNI） |
+|---|---|---|
+| 入手 | OS に入っている。Opus の復号は Android 5.0 以降（[Supported media formats](https://developer.android.com/media/platform/supported-formats)） | ソースを取り込み、CMake で各 ABI 向けにビルドする |
+| 入力の準備 | csd-0 に OpusHead、csd-1 に pre-skip、csd-2 に seek pre-roll（ナノ秒）を渡す（[MediaCodec の Codec-specific data](https://developer.android.com/reference/android/media/MediaCodec#CSD)） | パケットを `opus_decode` に順に渡すだけ。研究用コードで同じ手順の復号を確かめた |
+| JVM のテスト | できない（Android の実機・エミュレーターが要る） | 手元の環境向けにも libopus をビルドすれば JVM から呼べるが、ビルドが二重になる |
+| 結果の再現性 | 端末の復号器の実装による | 同じライブラリならどこでも同じ |
+| 費用 | APK は増えない | NDK が要る。APK が ABI ごとに増える（大きさは未測定）。Android 17 を対象にすると、`System.load()` で読み込むネイティブファイルは読み取り専用でなければならない（[Safer Native DCL](https://developer.android.com/about/versions/17/behavior-changes-17#safer-dcl)） |
+
+**決定: 復号が要るときは MediaCodec を使う。** ビルドを Kotlin だけに保てるため。今の Ogg Opus の保存では復号しない。
+復号の部分は `OpusDecoder` という境界の向こうに置き、core の単体テストでは復号を通さない（パケットの格納と順序を確かめる）。
+左右の合成音の受け入れ条件（requirements.md R3）は、手元で保存したファイルを ffmpeg で復号して確かめるテストにする。アプリと同じ作りの読み手で確かめると、書き手と読み手が同じ誤りをしたときに気づけないため。
+
+## 書き込みと同期
+
+- 保存先は MediaStore の `MediaStore.Audio.Media`、`RELATIVE_PATH` は `Recordings/Zenchord/`
+- 録音を始めたときにエントリーを作り、そのまま書き続ける。`IS_PENDING` は使わない
+  - `IS_PENDING` を付けると書いている間ほかのアプリから見えなくなるが、プロセスが落ちると付いたまま残る。保留中の項目には期限（`DATE_EXPIRES`）が付きうる（[MediaStore.MediaColumns](https://developer.android.com/reference/android/provider/MediaStore.MediaColumns#DATE_EXPIRES)）。期限で消える時期は確かめていない。受け取った分を失わないことを優先し、付けない
+  - 代わりに、書いている途中のファイルがほかのアプリから見える。Ogg Opus なら途中の状態でも最後の完全なページまで再生できる
+- 1 ページ（1 秒分）を書くたびに `RecordingSink.sync()` で記憶装置まで書き出す。強制終了で失うのは最大で直近 1 秒分と BLE のスタックに残っている分（requirements.md R5 の許容損失）
+- 空き容量が足りず書けないときは失敗として止め、書けた分を閉じる
+- アプリをアンインストールしても MediaStore のファイルは残る（[Access media files from shared storage](https://developer.android.com/training/data-storage/shared/media)）
+
+## BLE の実装（app/ble）
+
+- protocol.md の手順に従う: `connectGatt` → サービス探索 → UUID の確認 → `requestMtu(517)` → `onMtuChanged` で 101 以上を確かめる → CCCD を書いて通知を購読 → Ready
+- 通知は API 33 以降の `onCharacteristicChanged(gatt, characteristic, value)` と、API 31・32 向けの旧形 `onCharacteristicChanged(gatt, characteristic)`（値は `characteristic.getValue()`）の両方を受け、値を写してから同じ処理へ流す（`minSdk` が 31 のため）。API 33 以降は新しい形だけが呼ばれ、旧形は呼ばれないので、二重には届かない
+- CCCD とコマンドの書き込みも、API 33 以降は値を引数で渡す形、API 31・32 は旧形を使う
+- コマンドの書き込みは1件ずつ。前の書き込みの完了を待ってから次を送る
+- `BluetoothDevice` や `BluetoothGatt` を文字列にしてログへ出さない（アドレスが入る）
+- Android 17 の Bluetooth の変更のうち、この設計に関わるものは見当たらない（[Behavior changes: all apps](https://developer.android.com/about/versions/17/behavior-changes-all) の Connectivity はボンド喪失時の自動再ペアリング、[apps targeting 17](https://developer.android.com/about/versions/17/behavior-changes-17) の Connectivity は RFCOMM ソケットの `read()`。どちらも GATT の通知には触れていない）
+
+### 機器の選び方
+
+接続のたびに `BLUETOOTH_SCAN` で 3 秒スキャンし、名前に `Zenchord` を含み主サービスを持つ機器が1台ならそれに接続する（requirements.md R1。研究用コードと同じ手順）。
+見つからないとき・2台以上見つかったときは接続せず失敗とし、どちらだったかを画面に出す。
+Companion Device Manager（CDM）は、関連付けの画面を OS が出し、位置情報の権限が要らず、関連付けた機器があればバックグラウンドからフォアグラウンドサービスを始められる
+（[Bluetooth permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)・[Restrictions on starting a foreground service from the background](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start#background-start-restriction-exemptions)）。
+通話が始まったら自動で録音する、のような機能を将来入れるなら CDM が候補になる。今は使わない。
+
+## フォアグラウンドサービス（app/service）
+
+- 種類は `connectedDevice`（requirements.md R6）。`microphone` は使わない
+- 利用者が画面で接続・録音開始を操作したときに、画面が見えている状態から始める。Android 12 以降はバックグラウンドからフォアグラウンドサービスを始められないため（[Restrictions on starting a foreground service from the background](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start)）
+- 通知に状態・経過時間・停止の操作を出す。通知の停止は画面の停止と同じ経路を通る
+- 状態機械はサービスが持ち、画面はサービスの状態を表示するだけにする。画面を閉じても録音は続く
+- Android 17 の「バックグラウンドの音声の制限」は再生・オーディオフォーカス・音量の API が対象（[Background audio hardening](https://developer.android.com/about/versions/17/behavior-changes-17#bg-audio)）。このアプリはそれらを使わないので当たらない
+- Android 17 はアプリごとのメモリの上限を設ける（[App memory limits](https://developer.android.com/about/versions/17/behavior-changes-all#app-memory-limits)）。受け取った音声をメモリに溜めず、1 ページずつ書き出す
+
+## 診断ログ（開発用ビルドだけ）
+
+- debug のビルドだけが診断ログをファイルへ書く。release のビルドでは書き出し先が何もしない実装になる（ビルドの種類で差し替える。release に書き出しの経路を残さない）
+- 置き場はアプリ専用の内部領域（`files/diag/`）。録音1回ごとに1ファイル。取り出しは debuggable なビルドで `adb shell run-as <applicationId>` を使う（取り出しは運用担当）
+- 書くもの（時刻は端末の起動からの経過ミリ秒と壁時計の両方）:
+  - 状態の遷移と、その理由
+  - BLE のコールバック（接続状態・GATT のステータスコード・確定した MTU・購読の結果）
+  - 届いた通知の名前（`record`・`battery` など）。値は書かない
+  - イヤホン側から切断されたときの、接続済みになってからの経過時間
+  - 毎秒の音声パケットの受信数、通知の受信間隔の最大値、200 ms を超えた間隔の回数
+  - パケットの長さ・TOC が観測と違ったものの数
+  - 書き込み・同期にかかった時間の最大値、書き込みの失敗
+  - 例外の型とメッセージ（メッセージに機器の識別値が入らないよう、BLE の部品を文字列にしない）
+- 書かないもの: 音声、通知の中身、機器のアドレス・名前の識別部分、認証値
+
+## 署名とビルド
+
+- アプリ専用の署名鍵を1つ作り、実機に入れるビルドは debug・release とも同じ鍵で署名する。どこでビルドしても上書きインストールを続けられるようにするため
+- 鍵はリポジトリに入れない。鍵は次の環境変数で渡す
+
+| 環境変数 | 中身 |
+|---|---|
+| `ZR_KEYSTORE` | キーストアのファイルのパス |
+| `ZR_KEYSTORE_PASSWORD` | キーストアのパスワード |
+| `ZR_KEY_ALIAS` | 鍵の別名 |
+| `ZR_KEY_PASSWORD` | 鍵のパスワード |
+
+- 4つがそろっていれば、debug・release ともその鍵で署名する
+- 1つも無ければ、debug・release とも Android の既定の debug 鍵で署名する。鍵を持たない環境でもビルドとテストが通るようにするため。この APK は、専用の鍵で署名したものの上には上書きインストールできない
+- 一部だけがあるときはビルドを失敗させる（設定の漏れで、気づかずに既定の鍵で署名しないため）
+- debug と release は同じ `applicationId` にする（同じ鍵なので入れ替えて上書きできる）
+- 言語は Kotlin、ビルドは Gradle（Kotlin DSL）。画面は Jetpack Compose
+- 依存はネットワークや解析の機能を持たないものに限る。マージ後のマニフェストの権限を確かめるテストを置く（requirements.md R6 の受け入れ条件）
+
+## テスト
+
+- core: JVM の単体テスト。偽物の `ZenchordLink`・メモリの `RecordingSink`・手で進める `Clock` を使う
+- 音声のテストデータは合成したものだけを使う（左右で周波数の違う正弦波を、観測と同じ形式の Opus パケット（先頭バイト 0xBC: CELT・広帯域・20 ms・ステレオ・80 バイト）に符号化したもの）。合成はテストの中で行い、その手順もリポジトリに置く。実機で録った受信データはリポジトリに入れない
+- 合成の符号化には Java だけで書かれた Opus の実装（Concentus）を、テストの依存としてだけ使う。アプリには入らない
+- 保存したファイルの確かめには ffmpeg を使う（「Opus の復号」）。テストを動かす環境に ffmpeg が要る
+- app: 権限のテストのほかは実機で確かめる（requirements.md「実機で判定する」）
+
+## 最初の実機確認の構成
+
+確かめたいのは、作り方の前提が崩れないか。
+
+1. Android から認証のやり取りなしで録音できるか
+2. 通常の電話や LINE の通話の最中も、イヤホンが BLE で音声を送り続け、右に相手の声が入るか
+
+最小構成は、初期実装の最初の区切りとして作る。別の試作アプリは作らない（前提が確かめられたら、そのまま育てる）。
+
+- 入れるもの: core の全部（通知の分解・状態機械・保存形式の書き出し）、app/ble、MediaStore への保存、1 画面（接続・録音開始・停止・状態・受信パケット数・経過時間）、フォアグラウンドサービスと通知、診断ログ
+- 入れないもの: 機器を覚える・自動接続・録音の一覧・設定画面
+
+確認の順序（判定は診断ログの毎秒の受信数と、保存したファイルを聞いて行う）:
+
+| 順 | 操作 | 見るもの |
+|---|---|---|
+| A | 通話なし・アプリを前面・画面点灯で 1 分録音 | Android から録音できるか。毎秒の受信数が約 50 か |
+| B | 電話の通話を始めてからアプリを開き、前面のまま 1 分録音 | 通話中も受信数が落ちないか。左に自分、右に相手の声が入るか |
+| C | B を LINE の通話で | 同上 |
+| D | 録音を始めてから電話アプリへ切り替えて発信・通話・終話 | アプリ切り替えと通話の開始・終了で途切れないか |
+| E | 録音中に画面を消して 5 分 | 画面消灯中も受信が続くか |
+| F | 録音中に着信を受けて通話 | 着信で途切れないか |
+
+- A が通らなければ、Android からの手順（protocol.md の未確認事項）を調べ直す。実装は進めない
+- B・C が通らなければ（通話中は BLE で音声が来ない、右に相手の声が入らない）、アプリの前提が崩れる。報告して要件を見直す
+- D〜F が通らなければ、R7 の実現方法（`WAKE_LOCK`・省電力の除外・CDM など）を検討する。権限が増えるものは要件の変更として扱う

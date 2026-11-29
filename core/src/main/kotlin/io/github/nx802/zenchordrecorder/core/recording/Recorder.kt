@@ -1,0 +1,262 @@
+package io.github.nx802.zenchordrecorder.core.recording
+
+import io.github.nx802.zenchordrecorder.core.container.OggOpusWriter
+import io.github.nx802.zenchordrecorder.core.diag.DiagEvent
+import io.github.nx802.zenchordrecorder.core.diag.Diagnostics
+import io.github.nx802.zenchordrecorder.core.diag.PacketStats
+import io.github.nx802.zenchordrecorder.core.protocol.Commands
+import io.github.nx802.zenchordrecorder.core.protocol.DeviceMessage
+import io.github.nx802.zenchordrecorder.core.protocol.Notifications
+import java.io.IOException
+
+/**
+ * 録音の状態機械（docs/design.md「録音の状態遷移」）。
+ *
+ * 1本のキューの上だけで呼ぶ（ロックを持たない）。操作・[LinkEvent]・[tick] を受け、コマンドを送り、ファイルへ書く。
+ * ファイルを開いた後の経路は、保存済み・中断・失敗のどれでも必ずファイルを閉じる。
+ */
+class Recorder(
+    private val link: ZenchordLink,
+    private val store: RecordingStore,
+    private val clock: Clock,
+    private val diagnostics: Diagnostics = Diagnostics.NONE,
+    private val serials: () -> Int = { kotlin.random.Random.nextInt() },
+    /** 接続のたびに sdkkey で送る [Commands.SDK_KEY_BYTES] バイトを作る。 */
+    private val sdkKeys: () -> ByteArray = { kotlin.random.Random.nextBytes(Commands.SDK_KEY_BYTES) },
+) {
+    var state: RecorderState = RecorderState.Idle
+        private set
+    var onStateChanged: (RecorderState) -> Unit = {}
+
+    private var commandSentAt = 0L
+    private var recordingStartedAt = 0L
+    private var writer: OggOpusWriter? = null
+    private var fileName = ""
+    private var packets = 0
+
+    /** 接続済み（Ready）になった時刻。接続が無ければ null。 */
+    private var readyAt: Long? = null
+    private var nextBatteryQueryAt = 0L
+    private val stats = PacketStats()
+
+    fun connect() {
+        if (!state.canConnect) return
+        readyAt = null
+        moveTo(RecorderState.Searching)
+        link.connect()
+    }
+
+    /** 利用者が切断を操作した。録音中なら書けた分を閉じて保存済みにする。 */
+    fun disconnect() {
+        when (state) {
+            is RecorderState.Recording, is RecorderState.Stopping -> finish(RecorderState.Saved(fileName, packets, connected = false))
+            else -> if (state.canConnect) return else moveTo(RecorderState.Idle)
+        }
+        readyAt = null
+        link.disconnect()
+    }
+
+    fun startRecording() {
+        if (!state.connected) return
+        commandSentAt = clock.nowMillis()
+        moveTo(RecorderState.Starting)
+        link.write(Commands.START_RECORDING)
+    }
+
+    fun stopRecording() {
+        if (state !is RecorderState.Recording) return
+        commandSentAt = clock.nowMillis()
+        moveTo(RecorderState.Stopping(fileName, packets, elapsed()))
+        link.write(Commands.STOP_RECORDING)
+    }
+
+    /** 応答の待ち時間と経過時間を進める。サービスが定期的に呼ぶ。 */
+    fun tick() {
+        queryBatteryIfDue()
+        val waited = clock.nowMillis() - commandSentAt
+        when (state) {
+            RecorderState.Starting -> if (waited >= RESPONSE_TIMEOUT_MILLIS) {
+                moveTo(RecorderState.Failed(Failure.NO_RESPONSE, fileName = null, connected = true))
+            }
+            is RecorderState.Recording -> {
+                moveTo(RecorderState.Recording(fileName, packets, elapsed()))
+                reportStats()
+            }
+            is RecorderState.Stopping -> if (waited >= RESPONSE_TIMEOUT_MILLIS) {
+                finish(RecorderState.Saved(fileName, packets, connected = true))
+            } else {
+                moveTo(RecorderState.Stopping(fileName, packets, elapsed()))
+            }
+            else -> Unit
+        }
+    }
+
+    fun onLinkEvent(event: LinkEvent) {
+        when (event) {
+            LinkEvent.DeviceFound -> if (state == RecorderState.Searching) moveTo(RecorderState.Connecting)
+            is LinkEvent.Ready -> onReady(event.mtu)
+            is LinkEvent.Notification -> onNotification(event.bytes)
+            LinkEvent.Disconnected -> onDisconnected()
+            is LinkEvent.Failed -> onLinkFailed(event.reason)
+        }
+    }
+
+    private fun onReady(mtu: Int) {
+        if (state != RecorderState.Searching && state != RecorderState.Connecting) return
+        if (mtu < MIN_MTU) {
+            moveTo(RecorderState.Failed(Failure.MTU_TOO_SMALL, fileName = null, connected = false))
+            link.disconnect()
+        } else {
+            val now = clock.nowMillis()
+            readyAt = now
+            nextBatteryQueryAt = now + BATTERY_QUERY_INTERVAL_MILLIS
+            moveTo(RecorderState.Connected)
+            sendHandshake()
+        }
+    }
+
+    /** 接続済みになった直後に一度だけ送る（docs/design.md「接続直後のハンドシェイク」）。応答は待たない。 */
+    private fun sendHandshake() {
+        link.write(Commands.QUERY_AUTHSN)
+        link.write(Commands.sdkKey(sdkKeys()))
+    }
+
+    /** 接続中は電池の問い合わせを定期的に送る（docs/design.md「電池の定期問い合わせ」）。 */
+    private fun queryBatteryIfDue() {
+        if (readyAt == null) return
+        val now = clock.nowMillis()
+        if (now < nextBatteryQueryAt) return
+        nextBatteryQueryAt = now + BATTERY_QUERY_INTERVAL_MILLIS
+        link.write(Commands.QUERY_BATTERY)
+    }
+
+    private fun onDisconnected() {
+        readyAt?.let { diagnostics.record(DiagEvent.LinkLost(sinceReadyMillis = clock.nowMillis() - it)) }
+        readyAt = null
+        when (state) {
+            RecorderState.Searching, RecorderState.Connecting ->
+                moveTo(RecorderState.Failed(Failure.CONNECT_FAILED, fileName = null, connected = false))
+            is RecorderState.Recording -> finish(RecorderState.Interrupted(fileName, packets))
+            is RecorderState.Stopping -> finish(RecorderState.Saved(fileName, packets, connected = false))
+            RecorderState.Connected, RecorderState.Starting -> moveTo(RecorderState.Disconnected)
+            is RecorderState.Saved, is RecorderState.Failed -> if (state.connected) moveTo(RecorderState.Disconnected)
+            RecorderState.Idle, RecorderState.Disconnected, is RecorderState.Interrupted -> Unit
+        }
+    }
+
+    private fun onLinkFailed(reason: Failure) {
+        when (state) {
+            RecorderState.Searching, RecorderState.Connecting ->
+                moveTo(RecorderState.Failed(reason, fileName = null, connected = false))
+            else -> onDisconnected()
+        }
+    }
+
+    private fun onNotification(bytes: ByteArray) {
+        when (val message = Notifications.parse(bytes)) {
+            is DeviceMessage.Audio -> onAudio(message.packet)
+            is DeviceMessage.RecordAck -> onRecordAck(message.recording)
+            is DeviceMessage.Other -> diagnostics.record(DiagEvent.NotificationReceived(message.name))
+            DeviceMessage.Unrecognized -> diagnostics.record(DiagEvent.NotificationReceived(null))
+        }
+    }
+
+    private fun onRecordAck(recording: Boolean) {
+        when {
+            recording && state == RecorderState.Starting -> beginFile()
+            !recording && state is RecorderState.Stopping -> finish(RecorderState.Saved(fileName, packets, connected = true))
+        }
+    }
+
+    private fun onAudio(packet: ByteArray) {
+        if (state == RecorderState.Starting) {
+            diagnostics.record(DiagEvent.AudioBeforeAck)
+            if (!beginFile()) return
+        }
+        val w = writer ?: return
+        val receivedAt = clock.nowMillis()
+        try {
+            w.write(packet)
+        } catch (e: IOException) {
+            onWriteFailed(e)
+            return
+        }
+        packets++
+        stats.onPacket(receivedAt, packet, writeMillis = clock.nowMillis() - receivedAt)
+        reportStats()
+        val s = state
+        if (s is RecorderState.Recording) moveTo(RecorderState.Recording(fileName, packets, elapsed()))
+        if (s is RecorderState.Stopping) moveTo(RecorderState.Stopping(fileName, packets, elapsed()))
+    }
+
+    /** 録音のファイルを作って録音中へ進む。作れなければ失敗にして停止を送る。 */
+    private fun beginFile(): Boolean {
+        val opened = try {
+            store.create().also { writer = OggOpusWriter(it.sink, serials()) }
+        } catch (e: IOException) {
+            diagnostics.record(DiagEvent.WriteFailed(e.javaClass.simpleName, e.message))
+            moveTo(RecorderState.Failed(Failure.CANNOT_SAVE, fileName = null, connected = true))
+            link.write(Commands.STOP_RECORDING)
+            return false
+        }
+        fileName = opened.fileName
+        packets = 0
+        recordingStartedAt = clock.nowMillis()
+        stats.start(recordingStartedAt)
+        moveTo(RecorderState.Recording(fileName, packets, elapsedMillis = 0))
+        return true
+    }
+
+    private fun onWriteFailed(e: IOException) {
+        diagnostics.record(DiagEvent.WriteFailed(e.javaClass.simpleName, e.message))
+        val wasRecording = state is RecorderState.Recording
+        closeWriter()
+        moveTo(RecorderState.Failed(Failure.CANNOT_SAVE, fileName, connected = true))
+        if (wasRecording) link.write(Commands.STOP_RECORDING)
+    }
+
+    /** ファイルを閉じて [next] の状態へ進む。閉じられなければ失敗にする。 */
+    private fun finish(next: RecorderState) {
+        moveTo(if (closeWriter()) next else RecorderState.Failed(Failure.CANNOT_SAVE, fileName, next.connected))
+    }
+
+    private fun closeWriter(): Boolean {
+        val w = writer ?: return true
+        writer = null
+        return try {
+            w.close()
+            true
+        } catch (e: IOException) {
+            diagnostics.record(DiagEvent.WriteFailed(e.javaClass.simpleName, e.message))
+            false
+        }
+    }
+
+    private fun reportStats() {
+        stats.takeSecond(clock.nowMillis())?.let(diagnostics::record)
+    }
+
+    private fun elapsed() = clock.nowMillis() - recordingStartedAt
+
+    private fun moveTo(next: RecorderState) {
+        val previous = state
+        state = next
+        if (previous::class != next::class) diagnostics.record(DiagEvent.StateChanged(name(previous), name(next)))
+        onStateChanged(next)
+    }
+
+    private fun name(s: RecorderState) = when (s) {
+        is RecorderState.Failed -> "Failed(${s.reason})"
+        else -> s::class.simpleName ?: "?"
+    }
+
+    companion object {
+        const val RESPONSE_TIMEOUT_MILLIS = 3_000L
+
+        /** 接続から約 60 秒の切断の切り分けに使う間隔（docs/protocol.md「接続の維持」）。 */
+        const val BATTERY_QUERY_INTERVAL_MILLIS = 15_000L
+
+        /** 音声の通知 98 バイト + ATT のヘッダー 3 バイト（docs/protocol.md「ATT MTU」）。 */
+        const val MIN_MTU = 101
+    }
+}

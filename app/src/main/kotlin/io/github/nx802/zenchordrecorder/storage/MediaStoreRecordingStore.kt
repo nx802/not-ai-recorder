@@ -1,0 +1,79 @@
+package io.github.nx802.zenchordrecorder.storage
+
+import android.content.ContentResolver
+import android.content.ContentValues
+import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
+import io.github.nx802.zenchordrecorder.core.container.RecordingSink
+import io.github.nx802.zenchordrecorder.core.recording.OpenedRecording
+import io.github.nx802.zenchordrecorder.core.recording.RecordingNames
+import io.github.nx802.zenchordrecorder.core.recording.RecordingStore
+import java.io.FileOutputStream
+import java.io.IOException
+import java.time.LocalDateTime
+
+/**
+ * 録音を共有領域の `Recordings/Zenchord/` に作る（docs/requirements.md R4、docs/design.md「書き込みと同期」）。
+ * IS_PENDING は付けない。プロセスが落ちても、書けた分がほかのアプリから見えるまま残るようにするため。
+ */
+class MediaStoreRecordingStore(private val resolver: ContentResolver) : RecordingStore {
+    private val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    private val relativePath = "${Environment.DIRECTORY_RECORDINGS}/Zenchord/"
+
+    override fun create(): OpenedRecording {
+        val name = RecordingNames.forStart(LocalDateTime.now(), ::exists)
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, MIME_TYPE)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+        }
+        val uri = resolver.insert(collection, values) ?: throw IOException("録音のエントリーを作れません")
+        val descriptor = try {
+            resolver.openFileDescriptor(uri, "w") ?: throw IOException("録音のファイルを開けません")
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e as? IOException ?: IOException(e)
+        }
+        // 名前が重なると MediaStore が名前を変えることがあるので、実際に付いた名前を読み直す
+        return OpenedRecording(displayName(uri) ?: name, FileDescriptorSink(descriptor))
+    }
+
+    /** 自分が作った録音だけが見える（読み取りの権限を持たないため）。 */
+    private fun exists(name: String): Boolean = resolver.query(
+        collection,
+        arrayOf(MediaStore.MediaColumns._ID),
+        "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+        arrayOf(name, relativePath),
+        null,
+    )?.use { it.count > 0 } ?: false
+
+    private fun displayName(uri: android.net.Uri): String? =
+        resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+
+    private companion object {
+        /** RFC 7845 §9 の推奨 */
+        const val MIME_TYPE = "audio/ogg"
+    }
+}
+
+private class FileDescriptorSink(private val descriptor: ParcelFileDescriptor) : RecordingSink {
+    private val out = FileOutputStream(descriptor.fileDescriptor)
+
+    override fun write(bytes: ByteArray) = out.write(bytes)
+
+    override fun sync() {
+        out.flush()
+        descriptor.fileDescriptor.sync()
+    }
+
+    override fun close() {
+        try {
+            out.close()
+        } finally {
+            descriptor.close()
+        }
+    }
+}
