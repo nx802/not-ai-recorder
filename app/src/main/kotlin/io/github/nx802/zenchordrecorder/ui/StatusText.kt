@@ -5,38 +5,64 @@ import io.github.nx802.zenchordrecorder.R
 import io.github.nx802.zenchordrecorder.core.recording.Failure
 import io.github.nx802.zenchordrecorder.core.recording.RecorderState
 
-/** 状態を利用者に見せる文言にする。画面と通知で同じ文言を使う。 */
+/** 上段に出す接続状態（docs/design.md「画面」）。 */
+enum class Connection { CONNECTING, CONNECTED, DISCONNECTED, FAILED }
+
+/** 状態を利用者に見せる文言にする（docs/design.md「画面」）。画面と通知で同じ文言を使う。 */
 object StatusText {
+    /** 上段の接続状態。接続していないとき（上段を出さないとき）は null。 */
+    fun connection(state: RecorderState): Connection? = when (state) {
+        RecorderState.Idle, RecorderState.Disconnected -> null
+        RecorderState.Searching, RecorderState.Connecting -> Connection.CONNECTING
+        RecorderState.Connected, RecorderState.Starting, is RecorderState.Recording, is RecorderState.Stopping -> Connection.CONNECTED
+        is RecorderState.Saved -> if (state.connected) Connection.CONNECTED else Connection.DISCONNECTED
+        is RecorderState.Interrupted -> Connection.DISCONNECTED
+        is RecorderState.Failed -> if (state.connected) Connection.CONNECTED else Connection.FAILED
+    }
+
+    fun connectionText(context: Context, connection: Connection): String = context.getString(
+        when (connection) {
+            Connection.CONNECTING -> R.string.connection_connecting
+            Connection.CONNECTED -> R.string.connection_connected
+            Connection.DISCONNECTED -> R.string.connection_disconnected
+            Connection.FAILED -> R.string.connection_failed
+        },
+    )
+
+    /** 中央の録音状態。失敗のときは失敗の理由。 */
     fun title(context: Context, state: RecorderState): String = context.getString(
         when (state) {
             RecorderState.Idle -> R.string.state_idle
-            RecorderState.Searching -> R.string.state_searching
-            RecorderState.Connecting -> R.string.state_connecting
-            RecorderState.Connected -> R.string.state_connected
-            RecorderState.Disconnected -> R.string.state_disconnected
+            RecorderState.Searching, RecorderState.Connecting -> R.string.connection_connecting
+            RecorderState.Connected -> R.string.state_ready
+            RecorderState.Disconnected -> R.string.connection_disconnected
             RecorderState.Starting -> R.string.state_starting
             is RecorderState.Recording -> R.string.state_recording
             is RecorderState.Stopping -> R.string.state_stopping
             is RecorderState.Saved -> R.string.state_saved
             is RecorderState.Interrupted -> R.string.state_interrupted
-            is RecorderState.Failed -> R.string.state_failed
+            is RecorderState.Failed -> failure(state.reason)
         },
     )
 
-    /** 失敗の理由と、書きかけの録音が残っていればそのこと。失敗でなければ null。 */
-    fun detail(context: Context, state: RecorderState): String? {
-        if (state !is RecorderState.Failed) return null
-        val reason = context.getString(failure(state.reason))
-        return if (state.fileName != null) "$reason\n${context.getString(R.string.state_failed_kept)}" else reason
+    /** 失敗で書きかけの録音が残ったときに、そのこと。ほかは null。 */
+    fun detail(context: Context, state: RecorderState): String? =
+        if (state is RecorderState.Failed && state.fileName != null) context.getString(R.string.state_failed_kept) else null
+
+    /** 受信したパケットの数。録音に関わらない状態では null。 */
+    fun packets(state: RecorderState): Int? = when (state) {
+        is RecorderState.Recording -> state.packets
+        is RecorderState.Stopping -> state.packets
+        is RecorderState.Saved -> state.packets
+        is RecorderState.Interrupted -> state.packets
+        else -> null
     }
 
-    fun fileName(state: RecorderState): String? = when (state) {
-        is RecorderState.Recording -> state.fileName
-        is RecorderState.Stopping -> state.fileName
-        is RecorderState.Saved -> state.fileName
-        is RecorderState.Interrupted -> state.fileName
-        is RecorderState.Failed -> state.fileName
-        else -> null
+    /** 経過時間。進むのは録音中・停止待ちだけで、ほかは 0。 */
+    fun elapsedMillis(state: RecorderState): Long = when (state) {
+        is RecorderState.Recording -> state.elapsedMillis
+        is RecorderState.Stopping -> state.elapsedMillis
+        else -> 0
     }
 
     fun elapsed(millis: Long): String {
