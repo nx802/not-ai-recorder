@@ -11,15 +11,25 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -30,9 +40,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -139,42 +154,94 @@ private fun RecorderScreen() {
     }
 
     Column(
-        modifier = Modifier.safeDrawingPadding().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(StatusText.title(context, state), style = MaterialTheme.typography.headlineSmall)
-        StatusText.detail(context, state)?.let { Text(it) }
-        if (notOnPhone) Text(stringResource(R.string.not_on_phone))
-        if (permissionMissing) Text(stringResource(R.string.permission_needed))
-
-        StatusText.fileName(state)?.let { Text(stringResource(R.string.label_file, it)) }
-        progress(state)?.let { (elapsedMillis, packets) ->
-            elapsedMillis?.let { Text(stringResource(R.string.label_elapsed, StatusText.elapsed(it))) }
-            Text(stringResource(R.string.label_packets, packets))
+        // 上: 状態と詳細。右上に接続・切断
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(StatusText.title(context, state), style = MaterialTheme.typography.headlineMedium)
+                StatusText.detail(context, state)?.let { Text(it) }
+                if (notOnPhone) Text(stringResource(R.string.not_on_phone))
+                if (permissionMissing) Text(stringResource(R.string.permission_needed))
+            }
+            ConnectionButton(
+                canConnect = state.canConnect,
+                onConnect = ::connect,
+                onDisconnect = { RecorderService.send(context, RecorderService.ACTION_DISCONNECT) },
+            )
         }
-        Text(stringResource(R.string.label_location))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (state.canConnect) {
-                Button(onClick = ::connect) { Text(stringResource(R.string.action_connect)) }
-            } else {
-                OutlinedButton(onClick = { RecorderService.send(context, RecorderService.ACTION_DISCONNECT) }) {
-                    Text(stringResource(R.string.action_disconnect))
+        // 中央: 経過時間を大きく。その下にファイル名と受信数
+        Spacer(Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            progress(state)?.let { (elapsedMillis, packets) ->
+                elapsedMillis?.let {
+                    val elapsed = StatusText.elapsed(it)
+                    val label = stringResource(R.string.label_elapsed, elapsed)
+                    Text(
+                        elapsed,
+                        modifier = Modifier.semantics { contentDescription = label },
+                        style = MaterialTheme.typography.displayLarge,
+                    )
                 }
+                StatusText.fileName(state)?.let { Text(stringResource(R.string.label_file, it), style = MaterialTheme.typography.bodySmall) }
+                Text(stringResource(R.string.label_packets, packets), style = MaterialTheme.typography.bodySmall)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
-                enabled = state.connected,
-                onClick = { RecorderService.send(context, RecorderService.ACTION_START) },
-            ) { Text(stringResource(R.string.action_start)) }
-            Button(
-                enabled = state is RecorderState.Recording,
-                onClick = { RecorderService.send(context, RecorderService.ACTION_STOP) },
-            ) { Text(stringResource(R.string.action_stop)) }
-        }
+        Spacer(Modifier.weight(1f))
+
+        // 最下端: 保存先と録音ボタン
+        Text(stringResource(R.string.label_location), style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(16.dp))
+        RecordButton(
+            recording = state is RecorderState.Recording,
+            canStart = state.connected,
+            onStart = { RecorderService.send(context, RecorderService.ACTION_START) },
+            onStop = { RecorderService.send(context, RecorderService.ACTION_STOP) },
+        )
     }
 }
+
+/** 接続していなければ接続、それ以外（探している・接続中・接続済み・録音中）は切断のアイコン。 */
+@Composable
+private fun ConnectionButton(canConnect: Boolean, onConnect: () -> Unit, onDisconnect: () -> Unit) {
+    IconButton(onClick = if (canConnect) onConnect else onDisconnect) {
+        Icon(
+            painter = painterResource(if (canConnect) R.drawable.ic_bluetooth else R.drawable.ic_bluetooth_disabled),
+            contentDescription = stringResource(if (canConnect) R.string.action_connect else R.string.action_disconnect),
+        )
+    }
+}
+
+/** 録音の開始と停止を同じ位置で切り替える丸いボタン。止まっているときは赤い丸、録音中は四角。 */
+@Composable
+private fun RecordButton(recording: Boolean, canStart: Boolean, onStart: () -> Unit, onStop: () -> Unit) {
+    val enabled = recording || canStart
+    val description = stringResource(if (recording) R.string.action_stop else R.string.action_start)
+    val ring = MaterialTheme.colorScheme.onSurface
+    // 赤は配色ではなく録音の記号として使う
+    val mark = if (recording) ring else RecordRed
+    OutlinedIconButton(
+        onClick = if (recording) onStop else onStart,
+        enabled = enabled,
+        modifier = Modifier.size(88.dp).semantics { contentDescription = description },
+        shape = CircleShape,
+        border = BorderStroke(4.dp, if (enabled) ring else ring.copy(alpha = DISABLED_ALPHA)),
+    ) {
+        Box(
+            Modifier
+                .size(if (recording) 32.dp else 60.dp)
+                .background(
+                    color = if (enabled) mark else mark.copy(alpha = DISABLED_ALPHA),
+                    shape = if (recording) RoundedCornerShape(6.dp) else CircleShape,
+                ),
+        )
+    }
+}
+
+private val RecordRed = ComposeColor(0xFFE53935)
+private const val DISABLED_ALPHA = 0.38f
 
 /** 経過時間（録音中・停止待ちだけ）と受信したパケットの数。録音に関わらない状態では null。 */
 private fun progress(state: RecorderState): Pair<Long?, Int>? = when (state) {
