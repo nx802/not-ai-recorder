@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#333333</color>
+    <color name="ic_launcher_background">#0B1013</color>
     <!-- Material 3 の darkColorScheme() の background と同じ値。Compose の画面と継ぎ目が出ないようにそろえる -->
     <color name="window_background">#141218</color>
 </resources>
