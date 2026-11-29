@@ -4,6 +4,7 @@ import io.github.nx802.zenchordrecorder.core.container.OggOpusWriter
 import io.github.nx802.zenchordrecorder.core.diag.DiagEvent
 import io.github.nx802.zenchordrecorder.core.diag.Diagnostics
 import io.github.nx802.zenchordrecorder.core.diag.PacketStats
+import io.github.nx802.zenchordrecorder.core.protocol.Battery
 import io.github.nx802.zenchordrecorder.core.protocol.Commands
 import io.github.nx802.zenchordrecorder.core.protocol.DeviceMessage
 import io.github.nx802.zenchordrecorder.core.protocol.Notifications
@@ -28,6 +29,11 @@ class Recorder(
         private set
     var onStateChanged: (RecorderState) -> Unit = {}
 
+    /** 左右の電池残量。接続していないとき・まだ届いていないときは null（docs/design.md「電池の問い合わせ」）。 */
+    var battery: Battery? = null
+        private set
+    var onBatteryChanged: (Battery?) -> Unit = {}
+
     private var commandSentAt = 0L
     private var recordingStartedAt = 0L
     private var writer: OggOpusWriter? = null
@@ -36,7 +42,6 @@ class Recorder(
 
     /** 接続済み（Ready）になった時刻。接続が無ければ null。 */
     private var readyAt: Long? = null
-    private var nextBatteryQueryAt = 0L
     private val stats = PacketStats()
 
     fun connect() {
@@ -53,6 +58,7 @@ class Recorder(
             else -> if (state.canConnect) return else moveTo(RecorderState.Idle)
         }
         readyAt = null
+        updateBattery(null)
         link.disconnect()
     }
 
@@ -70,9 +76,13 @@ class Recorder(
         link.write(Commands.STOP_RECORDING)
     }
 
+    /** 画面が開かれた。接続したままなら電池を問い合わせ直す。 */
+    fun screenOpened() {
+        if (readyAt != null) link.write(Commands.QUERY_BATTERY)
+    }
+
     /** 応答の待ち時間と経過時間を進める。サービスが定期的に呼ぶ。 */
     fun tick() {
-        queryBatteryIfDue()
         val waited = clock.nowMillis() - commandSentAt
         when (state) {
             RecorderState.Starting -> if (waited >= RESPONSE_TIMEOUT_MILLIS) {
@@ -107,11 +117,11 @@ class Recorder(
             moveTo(RecorderState.Failed(Failure.MTU_TOO_SMALL, fileName = null, connected = false))
             link.disconnect()
         } else {
-            val now = clock.nowMillis()
-            readyAt = now
-            nextBatteryQueryAt = now + BATTERY_QUERY_INTERVAL_MILLIS
+            readyAt = clock.nowMillis()
             moveTo(RecorderState.Connected)
             sendHandshake()
+            // 電池は定期的には問い合わせない。接続直後と画面を開き直したときだけ（docs/design.md「電池の問い合わせ」）
+            link.write(Commands.QUERY_BATTERY)
         }
     }
 
@@ -121,18 +131,10 @@ class Recorder(
         link.write(Commands.sdkKey(sdkKeys()))
     }
 
-    /** 接続中は電池の問い合わせを定期的に送る（docs/design.md「電池の定期問い合わせ」）。 */
-    private fun queryBatteryIfDue() {
-        if (readyAt == null) return
-        val now = clock.nowMillis()
-        if (now < nextBatteryQueryAt) return
-        nextBatteryQueryAt = now + BATTERY_QUERY_INTERVAL_MILLIS
-        link.write(Commands.QUERY_BATTERY)
-    }
-
     private fun onDisconnected() {
         readyAt?.let { diagnostics.record(DiagEvent.LinkLost(sinceReadyMillis = clock.nowMillis() - it)) }
         readyAt = null
+        updateBattery(null)
         when (state) {
             RecorderState.Searching, RecorderState.Connecting ->
                 moveTo(RecorderState.Failed(Failure.CONNECT_FAILED, fileName = null, connected = false))
@@ -156,6 +158,10 @@ class Recorder(
         when (val message = Notifications.parse(bytes)) {
             is DeviceMessage.Audio -> onAudio(message.packet)
             is DeviceMessage.RecordAck -> onRecordAck(message.recording)
+            is DeviceMessage.BatteryLevel -> {
+                diagnostics.record(DiagEvent.NotificationReceived("battery"))
+                updateBattery(message.battery)
+            }
             is DeviceMessage.Other -> diagnostics.record(DiagEvent.NotificationReceived(message.name))
             DeviceMessage.Unrecognized -> diagnostics.record(DiagEvent.NotificationReceived(null))
         }
@@ -232,6 +238,12 @@ class Recorder(
         }
     }
 
+    private fun updateBattery(next: Battery?) {
+        if (next == battery) return
+        battery = next
+        onBatteryChanged(next)
+    }
+
     private fun reportStats() {
         stats.takeSecond(clock.nowMillis())?.let(diagnostics::record)
     }
@@ -252,9 +264,6 @@ class Recorder(
 
     companion object {
         const val RESPONSE_TIMEOUT_MILLIS = 3_000L
-
-        /** 接続から約 60 秒の切断の切り分けに使う間隔（docs/protocol.md「接続の維持」）。 */
-        const val BATTERY_QUERY_INTERVAL_MILLIS = 15_000L
 
         /** 音声の通知 98 バイト + ATT のヘッダー 3 バイト（docs/protocol.md「ATT MTU」）。 */
         const val MIN_MTU = 101

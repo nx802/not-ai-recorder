@@ -1,6 +1,7 @@
 package io.github.nx802.zenchordrecorder.core.recording
 
 import io.github.nx802.zenchordrecorder.core.diag.DiagEvent
+import io.github.nx802.zenchordrecorder.core.protocol.Battery
 import io.github.nx802.zenchordrecorder.core.testing.FakeClock
 import io.github.nx802.zenchordrecorder.core.testing.FakeLink
 import io.github.nx802.zenchordrecorder.core.testing.FakeStore
@@ -18,6 +19,7 @@ class RecorderTest {
     /** sdkkey の 16 バイト。ASCII の文字だけにして、送ったコマンドを文字列で比べられるようにする。 */
     private val fixedKey = "0123456789abcdef".toByteArray(Charsets.US_ASCII)
     private val handshake = listOf("*APP#authsn#", "*APP#sdkkey#0123456789abcdef#")
+    private val batteryQuery = "*APP#battery#"
 
     private fun recorder(store: FakeStore = FakeStore()) = Recorder(link, store, clock, diag, sdkKeys = { fixedKey })
 
@@ -121,7 +123,7 @@ class RecorderTest {
         val r = recorder().connected()
 
         r.startRecording()
-        assertEquals(handshake + "*APP#record#1#1#1#", link.written)
+        assertEquals(handshake + listOf(batteryQuery, "*APP#record#1#1#1#"), link.written)
         assertEquals(RecorderState.Starting, r.state)
 
         r.onLinkEvent(startAck)
@@ -135,7 +137,7 @@ class RecorderTest {
         r.receive(SyntheticOpus.packets(50))
 
         r.stopRecording()
-        assertEquals(handshake + listOf("*APP#record#1#1#1#", "*APP#record#0#1#1#"), link.written)
+        assertEquals(handshake + listOf(batteryQuery, "*APP#record#1#1#1#", "*APP#record#0#1#1#"), link.written)
 
         r.onLinkEvent(stopAck)
         assertEquals(RecorderState.Saved("rec-1.opus", packets = 50, connected = true), r.state)
@@ -331,9 +333,10 @@ class RecorderTest {
         assertEquals(2, link.connects)
     }
 
-    // 接続の維持（docs/design.md「電池の定期問い合わせ」）
+    // 電池の問い合わせ（docs/design.md「電池の問い合わせ」）
 
-    private val batteryQuery = "*APP#battery#"
+    private val bothEars = ascii("*DEV#battery#80#80#0#")
+    private val rightInCase = ascii("*DEV#battery#80#0#0#")
 
     /** サービスと同じく 250 ミリ秒ごとに tick を呼びながら時計を進める。 */
     private fun Recorder.tickFor(millis: Long) {
@@ -344,66 +347,41 @@ class RecorderTest {
     }
 
     @Test
-    fun `接続済みになってから14750ミリ秒では電池の問い合わせが送られず_15秒で1回送られる`() {
-        val r = recorder().connected()
-
-        r.tickFor(14_750)
-        assertEquals(handshake, link.written)
-
-        r.tickFor(250)
-        assertEquals(handshake + batteryQuery, link.written)
-    }
-
-    @Test
-    fun `接続済みのまま60秒たった場合_電池の問い合わせが4回送られる`() {
+    fun `接続してから60秒たっても電池の問い合わせは接続直後の1回だけ`() {
         val r = recorder().connected()
 
         r.tickFor(60_000)
 
-        assertEquals(handshake + List(4) { batteryQuery }, link.written)
+        assertEquals(handshake + batteryQuery, link.written)
     }
 
     @Test
-    fun `録音中に15秒たった場合_開始のコマンドのあとに電池の問い合わせが送られる`() {
-        val r = recorder().recording()
-
-        r.tickFor(15_000)
-
-        assertEquals(handshake + listOf("*APP#record#1#1#1#", batteryQuery), link.written)
-        assertEquals(RecorderState.Recording("rec-1.opus", packets = 0, elapsedMillis = 15_000), r.state)
-    }
-
-    @Test
-    fun `録音を保存したあと接続したまま15秒たった場合_停止のコマンドのあとに電池の問い合わせが送られる`() {
-        val r = recorder().recording()
-        r.stopRecording()
-        r.onLinkEvent(stopAck)
-
-        r.tickFor(15_000)
-
-        assertEquals(handshake + listOf("*APP#record#1#1#1#", "*APP#record#0#1#1#", batteryQuery), link.written)
-    }
-
-    @Test
-    fun `接続済みになってから20秒で接続が切れた場合_その後20秒たっても電池の問い合わせは切断前の1回のまま`() {
+    fun `接続したまま画面を開き直すと電池が問い合わせられる`() {
         val r = recorder().connected()
-        r.tickFor(20_000)
+
+        r.screenOpened()
+
+        assertEquals(handshake + batteryQuery + batteryQuery, link.written)
+    }
+
+    @Test
+    fun `問い合わせていないときに届いた電池の値で残量が変わる`() {
+        val r = recorder().connected()
+        r.onLinkEvent(rightInCase)
+
+        r.onLinkEvent(bothEars)
+
+        assertEquals(Battery(left = 80, right = 80), r.battery)
+    }
+
+    @Test
+    fun `切断すると残量が消える`() {
+        val r = recorder().connected()
+        r.onLinkEvent(bothEars)
+
         r.onLinkEvent(LinkEvent.Disconnected)
 
-        r.tickFor(20_000)
-
-        assertEquals(handshake + batteryQuery, link.written)
-    }
-
-    @Test
-    fun `接続済みになってから20秒で切断を操作した場合_その後20秒たっても電池の問い合わせは切断前の1回のまま`() {
-        val r = recorder().connected()
-        r.tickFor(20_000)
-        r.disconnect()
-
-        r.tickFor(20_000)
-
-        assertEquals(handshake + batteryQuery, link.written)
+        assertEquals(null, r.battery)
     }
 
     // 接続直後のハンドシェイク（docs/design.md「接続直後のハンドシェイク」）
@@ -414,7 +392,11 @@ class RecorderTest {
         Recorder(link, FakeStore(), clock, diag, sdkKeys = { key }).connected()
 
         assertEquals(
-            listOf("*APP#authsn#".toByteArray(Charsets.US_ASCII).toList(), "*APP#sdkkey#".toByteArray(Charsets.US_ASCII).toList() + key.toList() + '#'.code.toByte()),
+            listOf(
+                "*APP#authsn#".toByteArray(Charsets.US_ASCII).toList(),
+                "*APP#sdkkey#".toByteArray(Charsets.US_ASCII).toList() + key.toList() + '#'.code.toByte(),
+                batteryQuery.toByteArray(Charsets.US_ASCII).toList(),
+            ),
             link.writtenBytes.map { it.toList() },
         )
     }
@@ -428,7 +410,7 @@ class RecorderTest {
         r.connected()
 
         assertEquals(
-            listOf("*APP#authsn#", "*APP#sdkkey#AAAAAAAAAAAAAAAA#", "*APP#authsn#", "*APP#sdkkey#BBBBBBBBBBBBBBBB#"),
+            listOf("*APP#authsn#", "*APP#sdkkey#AAAAAAAAAAAAAAAA#", batteryQuery, "*APP#authsn#", "*APP#sdkkey#BBBBBBBBBBBBBBBB#", batteryQuery),
             link.written,
         )
     }
