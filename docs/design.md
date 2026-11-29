@@ -77,7 +77,8 @@ interface Clock { fun nowMillis(): Long }  // 応答待ち・同期の間隔・�
 
 接続から約 60 秒でイヤホン側が切断する事象（protocol.md「接続の維持」）を避けるため、接続済みになった時点（Ready）で一度だけ `*APP#authsn#`、`*APP#sdkkey#<16 バイト>#` の順に送る。
 
-- 16 バイトは接続のたびに作る乱数（app は `SecureRandom`）。作り方は core の外から渡す（テストは固定の値を渡す）
+- 16 バイトは接続のたびに作る乱数（app は `SecureRandom`）で確定とする。機器は内容を検証せず、乱数で接続を維持できる（protocol.md「接続の維持」）。公式アプリの値を再現しないので、認証値・鍵をアプリにもリポジトリにも持たない
+- 作り方は core の外から渡す（テストは固定の値を渡す）
 - 応答 `*DEV#authsn#…`・`*DEV#sdkkey#…` は、ほかの通知と同じく名前だけを診断ログに残す（値は識別値を含むため書かない）
 - 応答を待たずに次へ進む。応答が来なくても録音の操作は止めない
 
@@ -168,7 +169,7 @@ Companion Device Manager（CDM）は、関連付けの画面を OS が出し、�
 - 状態機械はサービスが持ち、画面はサービスの状態を表示するだけにする。画面を閉じても録音は続く
 - Android 17 の「バックグラウンドの音声の制限」は再生・オーディオフォーカス・音量の API が対象（[Background audio hardening](https://developer.android.com/about/versions/17/behavior-changes-17#bg-audio)）。このアプリはそれらを使わないので当たらない
 - Android 17 はアプリごとのメモリの上限を設ける（[App memory limits](https://developer.android.com/about/versions/17/behavior-changes-all#app-memory-limits)）。受け取った音声をメモリに溜めず、1 ページずつ書き出す
-- 実機確認待ち: 画面消灯中の受信の継続、端末独自の省電力の機能による停止、通話中の受信（requirements.md R7）
+- 実機確認待ち: 画面消灯中の受信の継続、端末独自の省電力の機能による停止（requirements.md R7）。通話中の受信は実機で確認済み
 
 ## 診断ログ（開発用ビルドだけ）
 
