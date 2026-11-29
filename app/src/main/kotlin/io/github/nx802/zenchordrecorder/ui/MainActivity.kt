@@ -90,6 +90,7 @@ private enum class AfterGrant { CHECK_PHONE, CONNECT }
 private fun RecorderScreen() {
     val context = LocalContext.current
     val state by RecorderService.state.collectAsStateWithLifecycle()
+    val battery by RecorderService.battery.collectAsStateWithLifecycle()
     var permissionMissing by remember { mutableStateOf(false) }
     var notOnPhone by remember { mutableStateOf(false) }
     // 権限の画面を出している間に画面が作り直されても、二重に求めず、許可のあとの続きを失わない
@@ -106,7 +107,8 @@ private fun RecorderScreen() {
         when (AutoConnect.decide(names, RecorderService.state.value)) {
             AutoConnect.CONNECT -> startConnect()
             AutoConnect.NOT_ON_PHONE -> notOnPhone = true
-            AutoConnect.NOTHING -> Unit
+            // 接続したまま画面を開き直した。残量を出し直すため電池を問い合わせる
+            AutoConnect.NOTHING -> RecorderService.send(context, RecorderService.ACTION_SCREEN_OPENED)
         }
     }
 
@@ -161,6 +163,7 @@ private fun RecorderScreen() {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(StatusText.title(context, state), style = MaterialTheme.typography.headlineMedium)
+                battery?.let { Text(it.label) }
                 StatusText.detail(context, state)?.let { Text(it) }
                 if (notOnPhone) Text(stringResource(R.string.not_on_phone))
                 if (permissionMissing) Text(stringResource(R.string.permission_needed))

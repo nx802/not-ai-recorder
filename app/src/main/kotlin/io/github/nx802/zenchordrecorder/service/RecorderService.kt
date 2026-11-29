@@ -15,6 +15,7 @@ import android.os.SystemClock
 import io.github.nx802.zenchordrecorder.R
 import io.github.nx802.zenchordrecorder.ble.GattZenchordLink
 import io.github.nx802.zenchordrecorder.core.diag.DiagEvent
+import io.github.nx802.zenchordrecorder.core.protocol.Battery
 import io.github.nx802.zenchordrecorder.core.protocol.Commands
 import io.github.nx802.zenchordrecorder.core.recording.Failure
 import io.github.nx802.zenchordrecorder.core.recording.Recorder
@@ -60,6 +61,7 @@ class RecorderService : Service() {
             sdkKeys = { ByteArray(Commands.SDK_KEY_BYTES).also(secureRandom::nextBytes) },
         )
         recorder.onStateChanged = ::onState
+        recorder.onBatteryChanged = { mutableBattery.value = it }
         handler.post(ticker)
     }
 
@@ -73,6 +75,7 @@ class RecorderService : Service() {
                 ACTION_START -> recorder.startRecording()
                 ACTION_STOP -> recorder.stopRecording()
                 ACTION_DISCONNECT -> recorder.disconnect()
+                ACTION_SCREEN_OPENED -> recorder.screenOpened()
             }
             leaveIfDone(recorder.state)
         }
@@ -185,6 +188,9 @@ class RecorderService : Service() {
         const val ACTION_START = "io.github.nx802.zenchordrecorder.START"
         const val ACTION_STOP = "io.github.nx802.zenchordrecorder.STOP"
 
+        /** 接続したまま画面が開き直された。電池を問い合わせ直す（docs/design.md「電池の問い合わせ」）。 */
+        const val ACTION_SCREEN_OPENED = "io.github.nx802.zenchordrecorder.SCREEN_OPENED"
+
         private const val CHANNEL_RECORDING = "recording"
         private const val CHANNEL_ALERTS = "alerts"
         private const val ONGOING_ID = 1
@@ -195,6 +201,11 @@ class RecorderService : Service() {
 
         /** 画面が表示する状態。サービスが止まっていても最後の状態（中断など）を持つ。 */
         val state: StateFlow<RecorderState> = mutableState.asStateFlow()
+
+        private val mutableBattery = MutableStateFlow<Battery?>(null)
+
+        /** 左右の電池残量。接続していないときは null。 */
+        val battery: StateFlow<Battery?> = mutableBattery.asStateFlow()
 
         /** 画面の操作。画面が見えている状態から呼ぶ（バックグラウンドからはフォアグラウンドサービスを始められない）。 */
         fun send(context: Context, action: String) {
