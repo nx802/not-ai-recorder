@@ -90,6 +90,30 @@ class RecorderTest {
         assertEquals(RecorderState.Disconnected, r.state)
     }
 
+    @Test
+    fun `録音中に接続の要求が来ても録音が続く`() {
+        val store = FakeStore()
+        val r = recorder(store).recording()
+        r.receive(SyntheticOpus.packets(3))
+
+        r.connect()
+
+        assertEquals(RecorderState.Recording("rec-1.opus", packets = 3, elapsedMillis = 60), r.state)
+        assertEquals(1, link.connects)
+        assertEquals(false, store.created.single().second.closed)
+    }
+
+    @Test
+    fun `接続済みで接続の要求が来ても接続し直されない`() {
+        val r = recorder().connected()
+
+        r.connect()
+
+        assertEquals(RecorderState.Connected, r.state)
+        assertEquals(1, link.connects)
+        assertEquals(0, link.disconnects)
+    }
+
     // R2
 
     @Test
