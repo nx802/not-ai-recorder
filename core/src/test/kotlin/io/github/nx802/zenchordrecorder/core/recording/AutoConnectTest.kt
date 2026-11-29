@@ -18,4 +18,11 @@ class AutoConnectTest {
     fun `通話用の接続が一つも無い状態では接続が始まらない`() {
         assertEquals(AutoConnect.NOT_ON_PHONE, AutoConnect.decide(emptyList(), RecorderState.Idle))
     }
+
+    @Test
+    fun `中断の状態で画面が前に戻り通話用の接続に_Zenchord_One_があると接続が始まる`() {
+        val interrupted = RecorderState.Interrupted("20261129-101500.opus", packets = 120)
+
+        assertEquals(AutoConnect.CONNECT, AutoConnect.decide(listOf("Zenchord One"), interrupted))
+    }
 }

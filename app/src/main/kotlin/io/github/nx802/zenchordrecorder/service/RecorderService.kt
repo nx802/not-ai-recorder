@@ -74,12 +74,17 @@ class RecorderService : Service() {
                 ACTION_CONNECT -> recorder.connect()
                 ACTION_START -> recorder.startRecording()
                 ACTION_STOP -> recorder.stopRecording()
-                ACTION_DISCONNECT -> recorder.disconnect()
                 ACTION_SCREEN_OPENED -> recorder.screenOpened()
             }
             leaveIfDone(recorder.state)
         }
         return START_NOT_STICKY
+    }
+
+    /** アプリ一覧から閉じられた。録音中でなければ状態機械が切断して待機にし、[onState] でサービスが止まる。 */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        handler.post { recorder.appClosed() }
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
@@ -184,11 +189,10 @@ class RecorderService : Service() {
 
     companion object {
         const val ACTION_CONNECT = "io.github.nx802.zenchordrecorder.CONNECT"
-        const val ACTION_DISCONNECT = "io.github.nx802.zenchordrecorder.DISCONNECT"
         const val ACTION_START = "io.github.nx802.zenchordrecorder.START"
         const val ACTION_STOP = "io.github.nx802.zenchordrecorder.STOP"
 
-        /** 接続したまま画面が開き直された。電池を問い合わせ直す（docs/design.md「電池の問い合わせ」）。 */
+        /** 接続したまま画面が前に戻った。電池を問い合わせ直す（docs/design.md「電池の問い合わせ」）。 */
         const val ACTION_SCREEN_OPENED = "io.github.nx802.zenchordrecorder.SCREEN_OPENED"
 
         private const val CHANNEL_RECORDING = "recording"

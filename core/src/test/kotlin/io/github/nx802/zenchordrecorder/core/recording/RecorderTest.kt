@@ -116,6 +116,57 @@ class RecorderTest {
         assertEquals(0, link.disconnects)
     }
 
+    @Test
+    fun `接続済みでアプリが閉じられると切断される`() {
+        val r = recorder().connected()
+
+        r.appClosed()
+
+        assertEquals(1, link.disconnects)
+        assertEquals(RecorderState.Idle, r.state)
+    }
+
+    @Test
+    fun `録音を保存したあとアプリが閉じられると切断される`() {
+        val r = recorder().recording()
+        r.receive(SyntheticOpus.packets(10))
+        r.stopRecording()
+        r.onLinkEvent(stopAck)
+
+        r.appClosed()
+
+        assertEquals(1, link.disconnects)
+        assertEquals(RecorderState.Idle, r.state)
+    }
+
+    @Test
+    fun `録音中にアプリが閉じられても録音が続く`() {
+        val store = FakeStore()
+        val r = recorder(store).recording()
+        r.receive(SyntheticOpus.packets(3))
+
+        r.appClosed()
+
+        assertEquals(RecorderState.Recording("rec-1.opus", packets = 3, elapsedMillis = 60), r.state)
+        assertEquals(0, link.disconnects)
+        assertEquals(false, store.created.single().second.closed)
+    }
+
+    @Test
+    fun `録音の停止待ちでアプリが閉じられても保存まで続く`() {
+        val store = FakeStore()
+        val r = recorder(store).recording()
+        r.receive(SyntheticOpus.packets(10))
+        r.stopRecording()
+
+        r.appClosed()
+        r.onLinkEvent(stopAck)
+
+        assertEquals(RecorderState.Saved("rec-1.opus", packets = 10, connected = true), r.state)
+        assertEquals(0, link.disconnects)
+        assertEquals(true, store.created.single().second.closed)
+    }
+
     // R2
 
     @Test
