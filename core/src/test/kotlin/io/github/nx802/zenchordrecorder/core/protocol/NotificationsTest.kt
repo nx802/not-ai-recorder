@@ -46,4 +46,22 @@ class NotificationsTest {
 
         assertEquals(DeviceMessage.Unrecognized, message)
     }
+
+    @Test
+    fun `電池の応答_80_80_0_では左右とも80になる`() {
+        val message = Notifications.parse(ascii("*DEV#battery#80#80#0#"))
+
+        val battery = assertInstanceOf(DeviceMessage.BatteryLevel::class.java, message).battery
+        assertEquals(Battery(left = 80, right = 80), battery)
+        assertEquals("L80 R80", battery.label)
+    }
+
+    @Test
+    fun `右をケースに入れた応答_80_0_0_では右の残量が無い`() {
+        val message = Notifications.parse(ascii("*DEV#battery#80#0#0#"))
+
+        val battery = assertInstanceOf(DeviceMessage.BatteryLevel::class.java, message).battery
+        assertEquals(Battery(left = 80, right = null), battery)
+        assertEquals("L80 R--", battery.label)
+    }
 }

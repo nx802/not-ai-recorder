@@ -1,10 +1,12 @@
 package io.github.nx802.zenchordrecorder.core.protocol
 
-/** イヤホンからの通知を読んだ結果。通知の中身は、音声のパケットと録音の応答のほかは持たない。 */
+/** イヤホンからの通知を読んだ結果。通知の中身は、音声のパケット・録音の応答・電池残量のほかは持たない。 */
 sealed interface DeviceMessage {
     data class RecordAck(val recording: Boolean) : DeviceMessage
 
     class Audio(val packet: ByteArray) : DeviceMessage
+
+    data class BatteryLevel(val battery: Battery) : DeviceMessage
 
     /** 録音に使わない通知。診断ログに出してよい名前だけを持つ。 */
     data class Other(val name: String) : DeviceMessage
@@ -28,6 +30,7 @@ object Notifications {
         return when (name) {
             "stream" -> audio(bytes, nameEnd)
             "record" -> recordAck(bytes, nameEnd)
+            "battery" -> battery(bytes, nameEnd)
             else -> null
         } ?: DeviceMessage.Other(name)
     }
@@ -49,6 +52,17 @@ object Notifications {
             "0" -> DeviceMessage.RecordAck(recording = false)
             else -> null
         }
+    }
+
+    // *DEV#battery#<左>#<右>#<数>#。その耳が無いときは 0。3つ目は使わない
+    private fun battery(bytes: ByteArray, nameEnd: Int): DeviceMessage? {
+        val leftEnd = indexOf(bytes, SEPARATOR, nameEnd + 1)
+        if (leftEnd < 0) return null
+        val rightEnd = indexOf(bytes, SEPARATOR, leftEnd + 1)
+        if (rightEnd < 0) return null
+        val left = ascii(bytes, nameEnd + 1, leftEnd).toIntOrNull() ?: return null
+        val right = ascii(bytes, leftEnd + 1, rightEnd).toIntOrNull() ?: return null
+        return DeviceMessage.BatteryLevel(Battery(left.takeIf { it != 0 }, right.takeIf { it != 0 }))
     }
 
     private fun startsWith(bytes: ByteArray, prefix: ByteArray): Boolean =
