@@ -76,6 +76,17 @@ class Recorder(
         link.write(Commands.STOP_RECORDING)
     }
 
+    /**
+     * アプリが閉じられた（アプリ一覧から消された）。録音に関わる状態（開始待ち・録音中・停止待ち）なら録音を続け、
+     * それ以外なら切断して待機にする（docs/design.md「アプリが閉じられたとき」）。
+     */
+    fun appClosed() {
+        when (state) {
+            RecorderState.Starting, is RecorderState.Recording, is RecorderState.Stopping -> Unit
+            else -> disconnect()
+        }
+    }
+
     /** 画面が開かれた。接続したままなら電池を問い合わせ直す。 */
     fun screenOpened() {
         if (readyAt != null) link.write(Commands.QUERY_BATTERY)
