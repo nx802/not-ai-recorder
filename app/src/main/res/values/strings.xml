@@ -35,6 +35,7 @@
     <string name="label_elapsed">経過時間: %1$s</string>
     <string name="label_packets">受信したパケット: %1$d</string>
     <string name="label_location">保存先: Recordings/Zenchord/</string>
+    <string name="not_on_phone">Zenchord がスマホに接続されていません</string>
     <string name="permission_needed">接続するには、付近のデバイスの許可が必要です</string>
 
     <string name="channel_recording">録音の状態</string>

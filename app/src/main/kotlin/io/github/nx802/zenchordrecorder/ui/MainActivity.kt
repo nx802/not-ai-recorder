@@ -24,16 +24,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nx802.zenchordrecorder.R
+import io.github.nx802.zenchordrecorder.ble.PhoneAudioDevices
+import io.github.nx802.zenchordrecorder.core.recording.AutoConnect
 import io.github.nx802.zenchordrecorder.core.recording.RecorderState
 import io.github.nx802.zenchordrecorder.service.RecorderService
 
@@ -63,26 +68,74 @@ private val requiredPermissions = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Ma
 private val requestedPermissions =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) requiredPermissions + Manifest.permission.POST_NOTIFICATIONS else requiredPermissions
 
+/** 権限を求めたあとに何をするか。自動接続なら通話・音声の接続を確かめるところから、手動の接続なら接続から始める。 */
+private enum class AfterGrant { CHECK_PHONE, CONNECT }
+
 @Composable
 private fun RecorderScreen() {
     val context = LocalContext.current
     val state by RecorderService.state.collectAsStateWithLifecycle()
     var permissionMissing by remember { mutableStateOf(false) }
+    var notOnPhone by remember { mutableStateOf(false) }
+    // 権限の画面を出している間に画面が作り直されても、二重に求めず、許可のあとの続きを失わない
+    var pendingRequest by rememberSaveable { mutableStateOf<AfterGrant?>(null) }
 
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        val granted = requiredPermissions.all { result[it] == true || context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-        permissionMissing = !granted
-        if (granted) RecorderService.send(context, RecorderService.ACTION_CONNECT)
+    fun startConnect() {
+        permissionMissing = false
+        notOnPhone = false
+        RecorderService.send(context, RecorderService.ACTION_CONNECT)
     }
 
-    fun connect() {
+    /** 通話・音声の接続中の機器が [names] のときに、接続を始めるかを決める（docs/design.md「画面を開いたときの自動接続」）。 */
+    fun autoConnect(names: List<String>) {
+        when (AutoConnect.decide(names, RecorderService.state.value)) {
+            AutoConnect.CONNECT -> startConnect()
+            AutoConnect.NOT_ON_PHONE -> notOnPhone = true
+            AutoConnect.NOTHING -> Unit
+        }
+    }
+
+    fun checkPhone() = PhoneAudioDevices.connectedNames(context, ::autoConnect)
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val next = pendingRequest
+        pendingRequest = null
+        val granted = requiredPermissions.all { result[it] == true || context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        permissionMissing = !granted
+        if (granted) {
+            when (next) {
+                AfterGrant.CHECK_PHONE -> checkPhone()
+                AfterGrant.CONNECT -> startConnect()
+                null -> Unit
+            }
+        }
+    }
+
+    /** 権限がそろっていれば [action] をし、足りなければ求めて、許可されたら [after] の続きをする。 */
+    fun withPermissions(after: AfterGrant, action: () -> Unit) {
         val missing = requestedPermissions.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) {
-            permissionMissing = false
-            RecorderService.send(context, RecorderService.ACTION_CONNECT)
-        } else {
+            action()
+        } else if (pendingRequest == null) {
+            pendingRequest = after
             permissionLauncher.launch(missing.toTypedArray())
         }
+    }
+
+    fun connect() = withPermissions(AfterGrant.CONNECT, ::startConnect)
+
+    // 画面が作られたときに一度だけ確かめる。裏から前に戻しただけでは確かめない（docs/requirements.md R1）
+    LaunchedEffect(Unit) { withPermissions(AfterGrant.CHECK_PHONE, ::checkPhone) }
+
+    // 画面が見えている間に通話・音声の接続へ Zenchord がつながったら、接続を始める。
+    // 見えていないときはフォアグラウンドサービスを始められないので受けない
+    LifecycleStartEffect(Unit) {
+        // つながったのが別の機器なら何もしない（Zenchord が無いとは言えないので、表示も変えない）
+        val receiver = PhoneAudioDevices.connectionReceiver { name ->
+            if (AutoConnect.decide(listOf(name), RecorderService.state.value) == AutoConnect.CONNECT) startConnect()
+        }
+        PhoneAudioDevices.register(context, receiver)
+        onStopOrDispose { context.unregisterReceiver(receiver) }
     }
 
     Column(
@@ -91,6 +144,7 @@ private fun RecorderScreen() {
     ) {
         Text(StatusText.title(context, state), style = MaterialTheme.typography.headlineSmall)
         StatusText.detail(context, state)?.let { Text(it) }
+        if (notOnPhone) Text(stringResource(R.string.not_on_phone))
         if (permissionMissing) Text(stringResource(R.string.permission_needed))
 
         StatusText.fileName(state)?.let { Text(stringResource(R.string.label_file, it)) }
