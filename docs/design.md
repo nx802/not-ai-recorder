@@ -161,10 +161,19 @@ Companion Device Manager（CDM）は、関連付けの画面を OS が出し、�
 （[Bluetooth permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)・[Restrictions on starting a foreground service from the background](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start#background-start-restriction-exemptions)）。
 通話が始まったら自動で録音する、のような機能を将来入れるなら CDM が候補になる。今は使わない。
 
+### 画面を開いたときの自動接続
+
+requirements.md R1。BLE のスキャンを始める前に、`BluetoothAdapter.getProfileProxy` でヘッドセットと A2DP のプロファイルの接続中の機器を取り、その名前の一覧で接続を始めるかを決める。
+機器の名前を読むのに要る権限は `BLUETOOTH_CONNECT` で、接続に要る権限と同じ。新しい権限は要らない。
+
+- 判定（名前の一覧と状態から、接続を始める・Zenchord が無いと表示する・何もしない、のどれにするか）は core に置く。app は Android の API から名前の一覧を取って渡すだけにする
+- 画面を開いている間は、ヘッドセットと A2DP の接続の状態が変わった知らせ（`ACTION_CONNECTION_STATE_CHANGED`）を受け、つながった機器の名前で同じ判定をする。受けるのは画面が見えている間だけ。バックグラウンドからはフォアグラウンドサービスを始められないため（「フォアグラウンドサービス」）
+- 判定に使う状態はサービスの最後の状態。サービスが動いたまま画面を開き直したときは接続中・録音中なので、何もしない
+
 ## フォアグラウンドサービス（app/service）
 
 - 種類は `connectedDevice`（requirements.md R6）。`microphone` は使わない
-- 利用者が画面で接続・録音開始を操作したときに、画面が見えている状態から始める。Android 12 以降はバックグラウンドからフォアグラウンドサービスを始められないため（[Restrictions on starting a foreground service from the background](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start)）
+- 利用者が画面で接続・録音開始を操作したとき、または画面が自動で接続を始めたとき（「画面を開いたときの自動接続」）に、画面が見えている状態から始める。Android 12 以降はバックグラウンドからフォアグラウンドサービスを始められないため（[Restrictions on starting a foreground service from the background](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start)）
 - 通知に状態・経過時間・停止の操作を出す。通知の停止は画面の停止と同じ経路を通る
 - 状態機械はサービスが持ち、画面はサービスの状態を表示するだけにする。画面を閉じても録音は続く
 - Android 17 の「バックグラウンドの音声の制限」は再生・オーディオフォーカス・音量の API が対象（[Background audio hardening](https://developer.android.com/about/versions/17/behavior-changes-17#bg-audio)）。このアプリはそれらを使わないので当たらない
