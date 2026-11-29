@@ -169,7 +169,6 @@ Companion Device Manager（CDM）は、関連付けの画面を OS が出し、�
 - 状態機械はサービスが持ち、画面はサービスの状態を表示するだけにする。画面を閉じても録音は続く
 - Android 17 の「バックグラウンドの音声の制限」は再生・オーディオフォーカス・音量の API が対象（[Background audio hardening](https://developer.android.com/about/versions/17/behavior-changes-17#bg-audio)）。このアプリはそれらを使わないので当たらない
 - Android 17 はアプリごとのメモリの上限を設ける（[App memory limits](https://developer.android.com/about/versions/17/behavior-changes-all#app-memory-limits)）。受け取った音声をメモリに溜めず、1 ページずつ書き出す
-- 実機確認待ち: 画面消灯中の受信の継続、端末独自の省電力の機能による停止（requirements.md R7）。通話中の受信は実機で確認済み
 
 ## 診断ログ（開発用ビルドだけ）
 
