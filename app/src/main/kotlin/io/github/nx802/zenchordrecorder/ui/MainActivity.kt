@@ -44,7 +44,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.nx802.zenchordrecorder.R
 import io.github.nx802.zenchordrecorder.ble.PhoneAudioDevices
@@ -81,6 +83,7 @@ private val requestedPermissions =
 @Composable
 private fun RecorderScreen() {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val state by RecorderService.state.collectAsStateWithLifecycle()
     val battery by RecorderService.battery.collectAsStateWithLifecycle()
     var permissionMissing by remember { mutableStateOf(false) }
@@ -96,6 +99,9 @@ private fun RecorderScreen() {
 
     /** 通話・音声の接続中の機器が [names] のときに、接続を始めるかを決める（docs/design.md「画面を開いたときの自動接続」）。 */
     fun autoConnect(names: List<String>) {
+        // 名前の一覧は非同期に返る。返ったときに画面が裏にあれば、フォアグラウンドサービスを始められないので何もしない。
+        // 次に画面が前に出たときに確かめ直す
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         when (AutoConnect.decide(names, RecorderService.state.value)) {
             AutoConnect.CONNECT -> startConnect()
             AutoConnect.NOT_ON_PHONE -> notOnPhone = true
