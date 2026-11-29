@@ -41,7 +41,7 @@ object StatusText {
 
     fun elapsed(millis: Long): String {
         val seconds = millis / 1000
-        return "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
+        return "%02d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
     }
 
     private fun failure(reason: Failure) = when (reason) {
