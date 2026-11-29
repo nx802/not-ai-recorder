@@ -82,6 +82,12 @@ class RecorderService : Service() {
         return START_NOT_STICKY
     }
 
+    /** アプリ一覧から閉じられた。録音中でなければ状態機械が切断して待機にし、[onState] でサービスが止まる。 */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        handler.post { recorder.appClosed() }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         handler.removeCallbacks(ticker)
         handler.post {
