@@ -16,7 +16,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,15 +25,12 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -83,9 +78,6 @@ private val requiredPermissions = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Ma
 private val requestedPermissions =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) requiredPermissions + Manifest.permission.POST_NOTIFICATIONS else requiredPermissions
 
-/** 権限を求めたあとに何をするか。自動接続なら通話・音声の接続を確かめるところから、手動の接続なら接続から始める。 */
-private enum class AfterGrant { CHECK_PHONE, CONNECT }
-
 @Composable
 private fun RecorderScreen() {
     val context = LocalContext.current
@@ -93,8 +85,8 @@ private fun RecorderScreen() {
     val battery by RecorderService.battery.collectAsStateWithLifecycle()
     var permissionMissing by remember { mutableStateOf(false) }
     var notOnPhone by remember { mutableStateOf(false) }
-    // 権限の画面を出している間に画面が作り直されても、二重に求めず、許可のあとの続きを失わない
-    var pendingRequest by rememberSaveable { mutableStateOf<AfterGrant?>(null) }
+    // 権限の画面を出している間に画面が作り直されても、二重に求めない
+    var requesting by rememberSaveable { mutableStateOf(false) }
 
     fun startConnect() {
         permissionMissing = false
@@ -107,7 +99,7 @@ private fun RecorderScreen() {
         when (AutoConnect.decide(names, RecorderService.state.value)) {
             AutoConnect.CONNECT -> startConnect()
             AutoConnect.NOT_ON_PHONE -> notOnPhone = true
-            // 接続したまま画面を開き直した。残量を出し直すため電池を問い合わせる
+            // 接続したまま画面が前に戻った。残量を出し直すため電池を問い合わせる
             AutoConnect.NOTHING -> RecorderService.send(context, RecorderService.ACTION_SCREEN_OPENED)
         }
     }
@@ -115,38 +107,28 @@ private fun RecorderScreen() {
     fun checkPhone() = PhoneAudioDevices.connectedNames(context, ::autoConnect)
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        val next = pendingRequest
-        pendingRequest = null
+        requesting = false
         val granted = requiredPermissions.all { result[it] == true || context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
         permissionMissing = !granted
-        if (granted) {
-            when (next) {
-                AfterGrant.CHECK_PHONE -> checkPhone()
-                AfterGrant.CONNECT -> startConnect()
-                null -> Unit
-            }
-        }
+        if (granted) checkPhone()
     }
 
-    /** 権限がそろっていれば [action] をし、足りなければ求めて、許可されたら [after] の続きをする。 */
-    fun withPermissions(after: AfterGrant, action: () -> Unit) {
+    /** 権限がそろっていれば通話・音声の接続を確かめ、足りなければ求めて、許可されたら確かめる。 */
+    fun checkPhoneWithPermissions() {
         val missing = requestedPermissions.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) {
-            action()
-        } else if (pendingRequest == null) {
-            pendingRequest = after
+            checkPhone()
+        } else if (!requesting) {
+            requesting = true
             permissionLauncher.launch(missing.toTypedArray())
         }
     }
 
-    fun connect() = withPermissions(AfterGrant.CONNECT, ::startConnect)
-
-    // 画面が作られたときに一度だけ確かめる。裏から前に戻しただけでは確かめない（docs/requirements.md R1）
-    LaunchedEffect(Unit) { withPermissions(AfterGrant.CHECK_PHONE, ::checkPhone) }
-
-    // 画面が見えている間に通話・音声の接続へ Zenchord がつながったら、接続を始める。
+    // 画面が前に出るたび（作られたとき・裏から前に戻したとき）に確かめる（docs/requirements.md R1）。
+    // 前に出ている間に通話・音声の接続へ Zenchord がつながったら、接続を始める。
     // 見えていないときはフォアグラウンドサービスを始められないので受けない
     LifecycleStartEffect(Unit) {
+        checkPhoneWithPermissions()
         // つながったのが別の機器なら何もしない（Zenchord が無いとは言えないので、表示も変えない）
         val receiver = PhoneAudioDevices.connectionReceiver { name ->
             if (AutoConnect.decide(listOf(name), RecorderService.state.value) == AutoConnect.CONNECT) startConnect()
@@ -159,20 +141,13 @@ private fun RecorderScreen() {
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 上: 状態と詳細。右上に接続・切断
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(StatusText.title(context, state), style = MaterialTheme.typography.headlineMedium)
-                battery?.let { Text(it.label) }
-                StatusText.detail(context, state)?.let { Text(it) }
-                if (notOnPhone) Text(stringResource(R.string.not_on_phone))
-                if (permissionMissing) Text(stringResource(R.string.permission_needed))
-            }
-            ConnectionButton(
-                canConnect = state.canConnect,
-                onConnect = ::connect,
-                onDisconnect = { RecorderService.send(context, RecorderService.ACTION_DISCONNECT) },
-            )
+        // 上: 状態と詳細
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(StatusText.title(context, state), style = MaterialTheme.typography.headlineMedium)
+            battery?.let { Text(it.label) }
+            StatusText.detail(context, state)?.let { Text(it) }
+            if (notOnPhone) Text(stringResource(R.string.not_on_phone))
+            if (permissionMissing) Text(stringResource(R.string.permission_needed))
         }
 
         // 中央: 経過時間を大きく。その下にファイル名と受信数
@@ -202,17 +177,6 @@ private fun RecorderScreen() {
             canStart = state.connected,
             onStart = { RecorderService.send(context, RecorderService.ACTION_START) },
             onStop = { RecorderService.send(context, RecorderService.ACTION_STOP) },
-        )
-    }
-}
-
-/** 接続していなければ接続、それ以外（探している・接続中・接続済み・録音中）は切断のアイコン。 */
-@Composable
-private fun ConnectionButton(canConnect: Boolean, onConnect: () -> Unit, onDisconnect: () -> Unit) {
-    IconButton(onClick = if (canConnect) onConnect else onDisconnect) {
-        Icon(
-            painter = painterResource(if (canConnect) R.drawable.ic_bluetooth else R.drawable.ic_bluetooth_disabled),
-            contentDescription = stringResource(if (canConnect) R.string.action_connect else R.string.action_disconnect),
         )
     }
 }

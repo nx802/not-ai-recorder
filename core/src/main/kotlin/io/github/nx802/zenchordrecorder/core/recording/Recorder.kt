@@ -51,7 +51,7 @@ class Recorder(
         link.connect()
     }
 
-    /** 利用者が切断を操作した。録音中なら書けた分を閉じて保存済みにする。 */
+    /** 切断する（サービスが止まるとき・アプリが閉じられたとき）。録音中なら書けた分を閉じて保存済みにする。 */
     fun disconnect() {
         when (state) {
             is RecorderState.Recording, is RecorderState.Stopping -> finish(RecorderState.Saved(fileName, packets, connected = false))

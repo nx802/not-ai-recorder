@@ -2,8 +2,6 @@
 <resources>
     <string name="app_name">Zenchord Recorder</string>
 
-    <string name="action_connect">接続</string>
-    <string name="action_disconnect">切断</string>
     <string name="action_start">録音開始</string>
     <string name="action_stop">録音停止</string>
 
