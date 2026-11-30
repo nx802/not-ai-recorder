@@ -174,9 +174,9 @@ private fun RecorderScreen() {
     Layout(
         modifier = Modifier.fillMaxSize().safeDrawingPadding(),
         content = {
-            // 上: イヤホンのアイコン・接続状態・左右の電池。接続していないときは出さない
+            // 上: イヤホンのアイコン・接続状態・左右の電池。上段はいつも出し、接続していないときは電池だけを出さない
             Box(Modifier.layoutId(Slot.TOP).fillMaxWidth().padding(horizontal = 24.dp)) {
-                connection?.let { ConnectionBar(it, battery.takeIf { _ -> it == Connection.CONNECTED }) }
+                ConnectionBar(connection, battery.takeIf { connection == Connection.CONNECTED })
             }
 
             val running = state is RecorderState.Recording || state is RecorderState.Stopping

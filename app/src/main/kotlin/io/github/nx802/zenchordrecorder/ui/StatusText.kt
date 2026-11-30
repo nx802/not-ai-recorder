@@ -10,9 +10,9 @@ enum class Connection { CONNECTING, CONNECTED, DISCONNECTED, FAILED }
 
 /** 状態を利用者に見せる文言にする（docs/design.md「画面」）。画面と通知で同じ文言を使う。 */
 object StatusText {
-    /** 上段の接続状態。接続していないとき（上段を出さないとき）は null。 */
-    fun connection(state: RecorderState): Connection? = when (state) {
-        RecorderState.Idle, RecorderState.Disconnected -> null
+    /** 上段の接続状態。上段はどの状態でも出す。 */
+    fun connection(state: RecorderState): Connection = when (state) {
+        RecorderState.Idle, RecorderState.Disconnected -> Connection.DISCONNECTED
         RecorderState.Searching, RecorderState.Connecting -> Connection.CONNECTING
         RecorderState.Connected, RecorderState.Starting, is RecorderState.Recording, is RecorderState.Stopping -> Connection.CONNECTED
         is RecorderState.Saved -> if (state.connected) Connection.CONNECTED else Connection.DISCONNECTED
