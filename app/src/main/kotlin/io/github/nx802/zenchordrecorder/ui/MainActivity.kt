@@ -114,10 +114,12 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // 開発用ビルドで見本が指定されていれば、サービスの状態の代わりに見本を表示する（docs/design.md「見本の画面」）
+        val demo = DemoScreens.content(intent)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize()) {
-                    RecorderScreen()
+                    if (demo != null) demo() else RecorderScreen()
                 }
             }
         }
@@ -226,6 +228,32 @@ private fun RecorderScreen() {
         onStopOrDispose { context.unregisterReceiver(receiver) }
     }
 
+    RecorderContent(
+        state = state,
+        battery = battery,
+        notOnPhone = notOnPhone,
+        permissionMissing = permissionMissing,
+        onStart = { RecorderService.send(context, RecorderService.ACTION_START) },
+        onStop = {
+            stopRequested = true
+            RecorderService.send(context, RecorderService.ACTION_STOP)
+        },
+        onOpenFolder = { RecordingsFolder.open(context) },
+    )
+}
+
+/** 画面の中身。表示する状態と操作の行き先を受け取って描くだけにする。 */
+@Composable
+internal fun RecorderContent(
+    state: RecorderState,
+    battery: Battery?,
+    notOnPhone: Boolean,
+    permissionMissing: Boolean,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onOpenFolder: () -> Unit,
+) {
+    val context = LocalContext.current
     val connection = StatusText.connection(state)
     // 上段はステータスバーのすぐ下に置き、ほかの要素の位置は UI 画像から測った比で決める（docs/design.md「画面」）。
     // 経過時間は、ほかの要素の有無や行の数にかかわらず中央に固定し、録音状態と補助の文字はその下へ並べる。
@@ -269,17 +297,14 @@ private fun RecorderScreen() {
                 modifier = Modifier.layoutId(Slot.BUTTON),
                 recording = state is RecorderState.Recording,
                 canStart = state.connected,
-                onStart = { RecorderService.send(context, RecorderService.ACTION_START) },
-                onStop = {
-                    stopRequested = true
-                    RecorderService.send(context, RecorderService.ACTION_STOP)
-                },
+                onStart = onStart,
+                onStop = onStop,
             )
             Text(
                 stringResource(R.string.label_location),
                 modifier = Modifier
                     .layoutId(Slot.LOCATION)
-                    .clickable(role = Role.Button) { RecordingsFolder.open(context) }
+                    .clickable(role = Role.Button, onClick = onOpenFolder)
                     .padding(8.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -331,7 +356,7 @@ private const val BUTTON_DIAMETER = 0.156f
  * 戻る操作は Cancel と同じ。外を触っても閉じない（入力した名前を誤って失わないため）。
  */
 @Composable
-private fun NameDialog(initial: String, onSave: (String) -> Unit, onCancel: () -> Unit) {
+internal fun NameDialog(initial: String, onSave: (String) -> Unit, onCancel: () -> Unit) {
     var text by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(initial, selection = TextRange(0, initial.length)))
     }
