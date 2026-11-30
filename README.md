@@ -35,6 +35,8 @@ APK は `app/build/outputs/apk/debug/app-debug.apk` に出る。
 
 core の単体テストと、release のマージ後のマニフェストの権限のテストが動く。
 
+開発用ビルドの見本の画面（[docs/design.md](docs/design.md)「見本の画面」）は `tools/capture-demo-screens.sh <adb の接続先> <保存先のフォルダ>` で全部を撮れる。
+
 ## docs
 
 - [docs/requirements.md](docs/requirements.md) 要件と受け入れ条件
