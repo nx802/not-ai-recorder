@@ -190,7 +190,7 @@ private fun RecorderScreen() {
                 color = if (running) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Box(Modifier.layoutId(Slot.STATE).padding(horizontal = 24.dp)) {
-                StateLine(StatusText.title(context, state), recording = state is RecorderState.Recording)
+                StateLine(stringResource(StatusText.title(state)), recording = state is RecorderState.Recording)
             }
             Column(
                 modifier = Modifier.layoutId(Slot.AUX).padding(start = 24.dp, end = 24.dp, top = 4.dp),
@@ -200,8 +200,7 @@ private fun RecorderScreen() {
                 // 補助の文字は録音状態の 3/4 の大きさにする
                 val aux = stateStyle().let { it.copy(fontSize = it.fontSize * AUX_SCALE) }
                 val muted = MaterialTheme.colorScheme.onSurfaceVariant
-                StatusText.detail(context, state)?.let { Text(it, style = aux, color = muted, textAlign = TextAlign.Center) }
-                StatusText.packets(state)?.let { Text(stringResource(R.string.label_packets, it), style = aux, color = muted) }
+                StatusText.aux(state).forEach { Text(StatusText.text(context, it), style = aux, color = muted, textAlign = TextAlign.Center) }
                 if (notOnPhone) Text(stringResource(R.string.not_on_phone), style = aux, color = muted, textAlign = TextAlign.Center)
                 if (permissionMissing) Text(stringResource(R.string.permission_needed), style = aux, color = muted, textAlign = TextAlign.Center)
             }

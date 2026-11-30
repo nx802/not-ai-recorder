@@ -1,12 +1,19 @@
 package io.github.nx802.zenchordrecorder.ui
 
 import android.content.Context
+import androidx.annotation.StringRes
 import io.github.nx802.zenchordrecorder.R
 import io.github.nx802.zenchordrecorder.core.recording.Failure
 import io.github.nx802.zenchordrecorder.core.recording.RecorderState
 
 /** 上段に出す接続状態（docs/design.md「画面」）。 */
 enum class Connection { CONNECTING, CONNECTED, DISCONNECTED, FAILED }
+
+/** 録音状態の下に出す補助の文字の1行。受信数は数を含むので文言の ID と分ける。 */
+sealed interface Aux {
+    data class Text(@StringRes val id: Int) : Aux
+    data class Packets(val count: Int) : Aux
+}
 
 /** 状態を利用者に見せる文言にする（docs/design.md「画面」）。画面と通知で同じ文言を使う。 */
 object StatusText {
@@ -29,33 +36,34 @@ object StatusText {
         },
     )
 
-    /** 中央の録音状態。失敗のときは失敗の理由。 */
-    fun title(context: Context, state: RecorderState): String = context.getString(
-        when (state) {
-            RecorderState.Idle -> R.string.state_idle
-            RecorderState.Searching, RecorderState.Connecting -> R.string.connection_connecting
-            RecorderState.Connected -> R.string.state_ready
-            RecorderState.Disconnected -> R.string.connection_disconnected
-            RecorderState.Starting -> R.string.state_starting
-            is RecorderState.Recording -> R.string.state_recording
-            is RecorderState.Stopping -> R.string.state_stopping
-            is RecorderState.Saved -> R.string.state_saved
-            is RecorderState.Interrupted -> R.string.state_interrupted
-            is RecorderState.Failed -> failure(state.reason)
-        },
-    )
+    /** 中央の録音状態の文言。 */
+    @StringRes
+    fun title(state: RecorderState): Int = when (state) {
+        RecorderState.Idle -> R.string.state_idle
+        RecorderState.Searching, RecorderState.Connecting -> R.string.connection_connecting
+        RecorderState.Connected -> R.string.state_ready
+        RecorderState.Disconnected -> R.string.connection_disconnected
+        RecorderState.Starting -> R.string.state_starting
+        is RecorderState.Recording -> R.string.state_recording
+        is RecorderState.Stopping -> R.string.state_stopping
+        is RecorderState.Saved -> R.string.state_saved
+        is RecorderState.Interrupted -> R.string.state_interrupted
+        is RecorderState.Failed -> failure(state.reason)
+    }
 
-    /** 失敗で書きかけの録音が残ったときに、そのこと。ほかは null。 */
-    fun detail(context: Context, state: RecorderState): String? =
-        if (state is RecorderState.Failed && state.fileName != null) context.getString(R.string.state_failed_kept) else null
+    /** 録音状態の下に並べる補助の文字。上から順に並べる。 */
+    fun aux(state: RecorderState): List<Aux> = when (state) {
+        is RecorderState.Recording -> listOf(Aux.Packets(state.packets))
+        is RecorderState.Stopping -> listOf(Aux.Packets(state.packets))
+        is RecorderState.Saved -> listOf(Aux.Packets(state.packets))
+        is RecorderState.Interrupted -> listOf(Aux.Packets(state.packets))
+        is RecorderState.Failed -> listOfNotNull(Aux.Text(R.string.state_failed_kept).takeIf { state.fileName != null })
+        else -> emptyList()
+    }
 
-    /** 受信したパケットの数。録音に関わらない状態では null。 */
-    fun packets(state: RecorderState): Int? = when (state) {
-        is RecorderState.Recording -> state.packets
-        is RecorderState.Stopping -> state.packets
-        is RecorderState.Saved -> state.packets
-        is RecorderState.Interrupted -> state.packets
-        else -> null
+    fun text(context: Context, aux: Aux): String = when (aux) {
+        is Aux.Text -> context.getString(aux.id)
+        is Aux.Packets -> context.getString(R.string.label_packets, aux.count)
     }
 
     /** 経過時間。進むのは録音中・停止待ちだけで、ほかは 0。 */
