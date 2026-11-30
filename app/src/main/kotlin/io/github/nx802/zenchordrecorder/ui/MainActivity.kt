@@ -169,7 +169,7 @@ private fun RecorderScreen() {
     }
 
     val connection = StatusText.connection(state)
-    // 各要素の位置は UI 画像から測った比で決める（docs/design.md「画面」）。
+    // 上段はステータスバーのすぐ下に置き、ほかの要素の位置は UI 画像から測った比で決める（docs/design.md「画面」）。
     // 経過時間は、ほかの要素の有無や行の数にかかわらず中央に固定し、録音状態と補助の文字はその下へ並べる
     Layout(
         modifier = Modifier.fillMaxSize().safeDrawingPadding(),
@@ -222,6 +222,7 @@ private fun RecorderScreen() {
             )
         },
     ) { measurables, constraints ->
+        val topMargin = TOP_MARGIN.roundToPx()
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
@@ -236,7 +237,7 @@ private fun RecorderScreen() {
         fun Placeable.x() = (width - this.width) / 2
         fun Placeable.centeredAt(ratio: Float) = (height * ratio - this.height / 2f).roundToInt()
         layout(width, height) {
-            top.place(top.x(), top.centeredAt(TOP_Y))
+            top.place(top.x(), topMargin)
             elapsed.place(elapsed.x(), elapsed.centeredAt(ELAPSED_Y))
             val stateY = stateLine.centeredAt(STATE_Y)
             stateLine.place(stateLine.x(), stateY)
@@ -250,8 +251,10 @@ private fun RecorderScreen() {
 /** 画面の要素。[Layout] で位置を決めるための目印。 */
 private enum class Slot { TOP, ELAPSED, STATE, AUX, BUTTON, LOCATION }
 
+// 上段とステータスバーのあいだの余白
+private val TOP_MARGIN = 8.dp
+
 // UI 画像から測った、システムバーを除いた画面の高さに対する各要素の縦の中心の位置と、画面の幅に対する録音ボタンの直径
-private const val TOP_Y = 0.084f
 private const val ELAPSED_Y = 0.489f
 private const val STATE_Y = 0.542f
 private const val BUTTON_Y = 0.835f
