@@ -52,6 +52,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -60,6 +63,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -72,6 +76,7 @@ import io.github.nx802.zenchordrecorder.core.protocol.BatteryTier
 import io.github.nx802.zenchordrecorder.core.recording.AutoConnect
 import io.github.nx802.zenchordrecorder.core.recording.RecorderState
 import io.github.nx802.zenchordrecorder.service.RecorderService
+import kotlin.math.roundToInt
 
 /**
  * 1画面（docs/design.md「画面」）。サービスの状態を表示し、操作をサービスへ渡すだけにする。
@@ -163,52 +168,94 @@ private fun RecorderScreen() {
     }
 
     val connection = StatusText.connection(state)
-    Column(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // 上: イヤホンのアイコン・接続状態・左右の電池。接続していないときは出さない
-        connection?.let { ConnectionBar(it, battery.takeIf { _ -> it == Connection.CONNECTED }) }
+    // 各要素の位置は UI 画像から測った比で決める（docs/design.md「画面」）。
+    // 経過時間は、ほかの要素の有無や行の数にかかわらず中央に固定し、録音状態と補助の文字はその下へ並べる
+    Layout(
+        modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+        content = {
+            // 上: イヤホンのアイコン・接続状態・左右の電池。接続していないときは出さない
+            Box(Modifier.layoutId(Slot.TOP).fillMaxWidth().padding(horizontal = 24.dp)) {
+                connection?.let { ConnectionBar(it, battery.takeIf { _ -> it == Connection.CONNECTED }) }
+            }
 
-        // 中央: 経過時間を大きく。その下に録音状態と受信数
-        Spacer(Modifier.weight(1f))
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val running = state is RecorderState.Recording || state is RecorderState.Stopping
             val elapsed = StatusText.elapsed(StatusText.elapsedMillis(state))
             val elapsedLabel = stringResource(R.string.label_elapsed, elapsed)
             Text(
                 elapsed,
-                modifier = Modifier.semantics { contentDescription = elapsedLabel },
+                modifier = Modifier.layoutId(Slot.ELAPSED).semantics { contentDescription = elapsedLabel },
                 style = MaterialTheme.typography.displayLarge,
                 fontWeight = FontWeight.Light,
                 color = if (running) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            StateLine(StatusText.title(context, state), recording = state is RecorderState.Recording)
-            // 補助の文字は録音状態の 3/4 の大きさにする
-            val aux = stateStyle().let { it.copy(fontSize = it.fontSize * AUX_SCALE) }
-            val muted = MaterialTheme.colorScheme.onSurfaceVariant
-            StatusText.detail(context, state)?.let { Text(it, style = aux, color = muted, textAlign = TextAlign.Center) }
-            StatusText.packets(state)?.let { Text(stringResource(R.string.label_packets, it), style = aux, color = muted) }
-            if (notOnPhone) Text(stringResource(R.string.not_on_phone), style = aux, color = muted, textAlign = TextAlign.Center)
-            if (permissionMissing) Text(stringResource(R.string.permission_needed), style = aux, color = muted, textAlign = TextAlign.Center)
-        }
-        Spacer(Modifier.weight(1f))
+            Box(Modifier.layoutId(Slot.STATE).padding(horizontal = 24.dp)) {
+                StateLine(StatusText.title(context, state), recording = state is RecorderState.Recording)
+            }
+            Column(
+                modifier = Modifier.layoutId(Slot.AUX).padding(start = 24.dp, end = 24.dp, top = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                // 補助の文字は録音状態の 3/4 の大きさにする
+                val aux = stateStyle().let { it.copy(fontSize = it.fontSize * AUX_SCALE) }
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                StatusText.detail(context, state)?.let { Text(it, style = aux, color = muted, textAlign = TextAlign.Center) }
+                StatusText.packets(state)?.let { Text(stringResource(R.string.label_packets, it), style = aux, color = muted) }
+                if (notOnPhone) Text(stringResource(R.string.not_on_phone), style = aux, color = muted, textAlign = TextAlign.Center)
+                if (permissionMissing) Text(stringResource(R.string.permission_needed), style = aux, color = muted, textAlign = TextAlign.Center)
+            }
 
-        // 最下段: 録音ボタンと保存先
-        RecordButton(
-            recording = state is RecorderState.Recording,
-            canStart = state.connected,
-            onStart = { RecorderService.send(context, RecorderService.ACTION_START) },
-            onStop = { RecorderService.send(context, RecorderService.ACTION_STOP) },
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            stringResource(R.string.label_location),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+            // 最下段: 録音ボタンと保存先
+            RecordButton(
+                modifier = Modifier.layoutId(Slot.BUTTON),
+                recording = state is RecorderState.Recording,
+                canStart = state.connected,
+                onStart = { RecorderService.send(context, RecorderService.ACTION_START) },
+                onStop = { RecorderService.send(context, RecorderService.ACTION_STOP) },
+            )
+            Text(
+                stringResource(R.string.label_location),
+                modifier = Modifier.layoutId(Slot.LOCATION),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        fun measure(slot: Slot, c: Constraints = loose) = measurables.first { it.layoutId == slot }.measure(c)
+        val diameter = (width * BUTTON_DIAMETER).roundToInt()
+        val top = measure(Slot.TOP)
+        val elapsed = measure(Slot.ELAPSED)
+        val stateLine = measure(Slot.STATE)
+        val aux = measure(Slot.AUX)
+        val button = measure(Slot.BUTTON, Constraints.fixed(diameter, diameter))
+        val location = measure(Slot.LOCATION)
+        fun Placeable.x() = (width - this.width) / 2
+        fun Placeable.centeredAt(ratio: Float) = (height * ratio - this.height / 2f).roundToInt()
+        layout(width, height) {
+            top.place(top.x(), top.centeredAt(TOP_Y))
+            elapsed.place(elapsed.x(), elapsed.centeredAt(ELAPSED_Y))
+            val stateY = stateLine.centeredAt(STATE_Y)
+            stateLine.place(stateLine.x(), stateY)
+            aux.place(aux.x(), stateY + stateLine.height)
+            button.place(button.x(), button.centeredAt(BUTTON_Y))
+            location.place(location.x(), location.centeredAt(LOCATION_Y))
+        }
     }
 }
+
+/** 画面の要素。[Layout] で位置を決めるための目印。 */
+private enum class Slot { TOP, ELAPSED, STATE, AUX, BUTTON, LOCATION }
+
+// UI 画像から測った、システムバーを除いた画面の高さに対する各要素の縦の中心の位置と、画面の幅に対する録音ボタンの直径
+private const val TOP_Y = 0.084f
+private const val ELAPSED_Y = 0.489f
+private const val STATE_Y = 0.542f
+private const val BUTTON_Y = 0.835f
+private const val LOCATION_Y = 0.915f
+private const val BUTTON_DIAMETER = 0.156f
 
 /** 上段。イヤホンのアイコンに接続の印のドットを重ね、接続状態と、接続中なら左右の電池を並べる。 */
 @Composable
@@ -323,18 +370,17 @@ private fun StateLine(text: String, recording: Boolean) {
 private fun stateStyle() = MaterialTheme.typography.titleMedium
 
 /**
- * 録音の開始と停止を同じ位置で切り替える丸いボタン。
+ * 録音の開始と停止を同じ位置で切り替える丸いボタン。大きさは呼ぶ側が決め、中の記号はそれに比例させる。
  * 開始できるときは赤い丸にマイク、録音中は灰色の丸に四角、押せないときは薄い色。
  */
 @Composable
-private fun RecordButton(recording: Boolean, canStart: Boolean, onStart: () -> Unit, onStop: () -> Unit) {
+private fun RecordButton(recording: Boolean, canStart: Boolean, onStart: () -> Unit, onStop: () -> Unit, modifier: Modifier = Modifier) {
     val enabled = recording || canStart
     val description = stringResource(if (recording) R.string.action_stop else R.string.action_start)
     // 赤は配色ではなく録音の記号として使う
     val color = if (recording) StopGray else RecordRed
     Box(
-        modifier = Modifier
-            .size(72.dp)
+        modifier = modifier
             .clip(CircleShape)
             .background(if (enabled) color else color.copy(alpha = DISABLED_ALPHA))
             .clickable(enabled = enabled, role = Role.Button, onClick = if (recording) onStop else onStart)
@@ -343,9 +389,9 @@ private fun RecordButton(recording: Boolean, canStart: Boolean, onStart: () -> U
     ) {
         val mark = if (enabled) ComposeColor.White else ComposeColor.White.copy(alpha = DISABLED_ALPHA)
         if (recording) {
-            Box(Modifier.size(24.dp).background(mark, RoundedCornerShape(3.dp)))
+            Box(Modifier.fillMaxSize(1f / 3).background(mark, RoundedCornerShape(3.dp)))
         } else {
-            Icon(painterResource(R.drawable.ic_mic), contentDescription = null, modifier = Modifier.size(36.dp), tint = mark)
+            Icon(painterResource(R.drawable.ic_mic), contentDescription = null, modifier = Modifier.fillMaxSize(0.5f), tint = mark)
         }
     }
 }
