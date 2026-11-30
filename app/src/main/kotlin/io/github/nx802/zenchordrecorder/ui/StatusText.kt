@@ -36,7 +36,7 @@ object StatusText {
         },
     )
 
-    /** 中央の録音状態の文言。 */
+    /** 中央の録音状態の文言。どの状態でも短い1語で、説明は [aux] に出す。 */
     @StringRes
     fun title(state: RecorderState): Int = when (state) {
         RecorderState.Idle -> R.string.state_idle
@@ -48,7 +48,7 @@ object StatusText {
         is RecorderState.Stopping -> R.string.state_stopping
         is RecorderState.Saved -> R.string.state_saved
         is RecorderState.Interrupted -> R.string.state_interrupted
-        is RecorderState.Failed -> failure(state.reason)
+        is RecorderState.Failed -> if (state.connected) R.string.state_failed else R.string.connection_failed
     }
 
     /** 録音状態の下に並べる補助の文字。上から順に並べる。 */
@@ -56,8 +56,11 @@ object StatusText {
         is RecorderState.Recording -> listOf(Aux.Packets(state.packets))
         is RecorderState.Stopping -> listOf(Aux.Packets(state.packets))
         is RecorderState.Saved -> listOf(Aux.Packets(state.packets))
-        is RecorderState.Interrupted -> listOf(Aux.Packets(state.packets))
-        is RecorderState.Failed -> listOfNotNull(Aux.Text(R.string.state_failed_kept).takeIf { state.fileName != null })
+        is RecorderState.Interrupted -> listOf(Aux.Text(R.string.state_failed_kept), Aux.Packets(state.packets))
+        is RecorderState.Failed -> listOfNotNull(
+            Aux.Text(failure(state.reason)),
+            Aux.Text(R.string.state_failed_kept).takeIf { state.fileName != null },
+        )
         else -> emptyList()
     }
 
