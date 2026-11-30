@@ -184,13 +184,13 @@ private fun RecorderScreen() {
                 color = if (running) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             StateLine(StatusText.title(context, state), recording = state is RecorderState.Recording)
+            // 補助の文字は録音状態の 3/4 の大きさにする
+            val aux = stateStyle().let { it.copy(fontSize = it.fontSize * AUX_SCALE) }
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
-            StatusText.detail(context, state)?.let { Text(it, color = muted, textAlign = TextAlign.Center) }
-            StatusText.packets(state)?.let {
-                Text(stringResource(R.string.label_packets, it), style = MaterialTheme.typography.bodyLarge, color = muted)
-            }
-            if (notOnPhone) Text(stringResource(R.string.not_on_phone), color = muted, textAlign = TextAlign.Center)
-            if (permissionMissing) Text(stringResource(R.string.permission_needed), color = muted, textAlign = TextAlign.Center)
+            StatusText.detail(context, state)?.let { Text(it, style = aux, color = muted, textAlign = TextAlign.Center) }
+            StatusText.packets(state)?.let { Text(stringResource(R.string.label_packets, it), style = aux, color = muted) }
+            if (notOnPhone) Text(stringResource(R.string.not_on_phone), style = aux, color = muted, textAlign = TextAlign.Center)
+            if (permissionMissing) Text(stringResource(R.string.permission_needed), style = aux, color = muted, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.weight(1f))
 
@@ -314,9 +314,13 @@ private fun StateLine(text: String, recording: Boolean) {
     val color = if (recording) RecordRed else MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (recording) Box(Modifier.size(12.dp).background(RecordRed, CircleShape))
-        Text(text, style = MaterialTheme.typography.titleMedium, color = color, textAlign = TextAlign.Center)
+        Text(text, style = stateStyle(), color = color, textAlign = TextAlign.Center)
     }
 }
+
+/** 録音状態の文字の大きさ。補助の文字はこれを基準にする。 */
+@Composable
+private fun stateStyle() = MaterialTheme.typography.titleMedium
 
 /**
  * 録音の開始と停止を同じ位置で切り替える丸いボタン。
@@ -350,3 +354,4 @@ private val RecordRed = ComposeColor(0xFFE5321E)
 private val StopGray = ComposeColor(0xFF3C3C3E)
 private val ConnectedGreen = ComposeColor(0xFF34C759)
 private const val DISABLED_ALPHA = 0.38f
+private const val AUX_SCALE = 0.75f
