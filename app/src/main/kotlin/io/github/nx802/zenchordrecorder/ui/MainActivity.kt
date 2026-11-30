@@ -165,7 +165,7 @@ private fun RecorderScreen() {
                 naming = null
                 scope.launch {
                     val renamed = withContext(Dispatchers.IO) {
-                        RecordingNames.rename(MediaStoreRecordingStore(context.contentResolver), fileName, input)
+                        RecordingNames.rename(MediaStoreRecordingStore(context.applicationContext), fileName, input)
                     }
                     if (renamed.failed) Toast.makeText(context, R.string.rename_failed, Toast.LENGTH_SHORT).show()
                 }

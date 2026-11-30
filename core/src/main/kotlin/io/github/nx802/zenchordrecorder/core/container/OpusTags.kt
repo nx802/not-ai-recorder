@@ -27,6 +27,14 @@ internal object OpusTags {
         return out.array()
     }
 
+    /** [packet] が OpusTags なら vendor 文字列、そうでなければ null。 */
+    fun vendorOf(packet: ByteArray): String? {
+        if (packet.size < MAGIC.size + 4 || !packet.copyOf(MAGIC.size).contentEquals(MAGIC)) return null
+        val length = java.nio.ByteBuffer.wrap(packet, MAGIC.size, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int
+        if (length < 0 || length > packet.size - MAGIC.size - 4) return null
+        return String(packet, MAGIC.size + 4, length, Charsets.UTF_8)
+    }
+
     /** UTF-8 で [TEXT_BYTES] バイトに収まるよう、文字の境目で切る。 */
     private fun truncate(title: String): ByteArray {
         var bytes = 0

@@ -56,7 +56,7 @@ class RecorderService : Service() {
         diagnostics = DiagnosticsFactory.create(this)
         recorder = Recorder(
             link = GattZenchordLink(this, handler, { recorder.onLinkEvent(it) }, diagnostics),
-            store = MediaStoreRecordingStore(contentResolver),
+            store = MediaStoreRecordingStore(applicationContext),
             clock = { SystemClock.elapsedRealtime() },
             diagnostics = diagnostics,
             sdkKeys = { ByteArray(Commands.SDK_KEY_BYTES).also(secureRandom::nextBytes) },
