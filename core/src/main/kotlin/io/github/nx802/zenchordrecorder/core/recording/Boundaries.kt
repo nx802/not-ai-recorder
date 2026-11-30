@@ -36,6 +36,15 @@ interface RecordingStore {
 
 class OpenedRecording(val fileName: String, val sink: RecordingSink)
 
+/** 保存先にある録音。このアプリが作ったものだけが見える。app/storage が MediaStore で実装する。 */
+interface SavedRecordings {
+    fun exists(fileName: String): Boolean
+
+    /** [fileName] の録音を [newName] に改名し、実際に付いた名前を返す。 */
+    @Throws(IOException::class)
+    fun rename(fileName: String, newName: String): String
+}
+
 /** 応答待ち・経過時間・診断の時刻。単調に進む時計。テストは手で進める。 */
 fun interface Clock {
     fun nowMillis(): Long

@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,29 +26,42 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -62,11 +76,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -77,7 +95,12 @@ import io.github.nx802.zenchordrecorder.core.protocol.Battery
 import io.github.nx802.zenchordrecorder.core.protocol.BatteryTier
 import io.github.nx802.zenchordrecorder.core.recording.AutoConnect
 import io.github.nx802.zenchordrecorder.core.recording.RecorderState
+import io.github.nx802.zenchordrecorder.core.recording.RecordingNames
 import io.github.nx802.zenchordrecorder.service.RecorderService
+import io.github.nx802.zenchordrecorder.storage.MediaStoreRecordingStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
@@ -116,6 +139,40 @@ private fun RecorderScreen() {
     var notOnPhone by remember { mutableStateOf(false) }
     // 権限の画面を出している間に画面が作り直されても、二重に求めない
     var requesting by rememberSaveable { mutableStateOf(false) }
+    // 画面の録音ボタンで止めたか。止めた録音が保存済みになったら、その録音の名前を聞く（docs/design.md「ファイル名」）。
+    // 画面の作り直しでは残し、アプリを閉じたら捨てる（閉じたら既定の名前のまま）
+    var stopRequested by rememberSaveable { mutableStateOf(false) }
+    var naming by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(state, stopRequested) {
+        if (!stopRequested) return@LaunchedEffect
+        when (val s = state) {
+            is RecorderState.Recording, is RecorderState.Stopping -> Unit
+            is RecorderState.Saved -> {
+                naming = s.fileName
+                stopRequested = false
+            }
+            // 中断・失敗では聞かない
+            else -> stopRequested = false
+        }
+    }
+
+    naming?.let { fileName ->
+        NameDialog(
+            initial = fileName.removeSuffix(RecordingNames.EXTENSION),
+            onSave = { input ->
+                naming = null
+                scope.launch {
+                    val renamed = withContext(Dispatchers.IO) {
+                        RecordingNames.rename(MediaStoreRecordingStore(context.applicationContext), fileName, input)
+                    }
+                    if (renamed.failed) Toast.makeText(context, R.string.rename_failed, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onCancel = { naming = null },
+        )
+    }
 
     fun startConnect() {
         permissionMissing = false
@@ -171,9 +228,10 @@ private fun RecorderScreen() {
 
     val connection = StatusText.connection(state)
     // 上段はステータスバーのすぐ下に置き、ほかの要素の位置は UI 画像から測った比で決める（docs/design.md「画面」）。
-    // 経過時間は、ほかの要素の有無や行の数にかかわらず中央に固定し、録音状態と補助の文字はその下へ並べる
+    // 経過時間は、ほかの要素の有無や行の数にかかわらず中央に固定し、録音状態と補助の文字はその下へ並べる。
+    // 余白にキーボードの高さを含めない（safeDrawing は含む）。含めると、ダイアログでキーボードが出たときに高さが縮み、比で置いた要素が上へ動く
     Layout(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
         content = {
             // 上: イヤホンのアイコン・接続状態・左右の電池。上段はいつも出し、接続していないときは電池だけを出さない
             Box(Modifier.layoutId(Slot.TOP).fillMaxWidth().padding(horizontal = 24.dp)) {
@@ -212,7 +270,10 @@ private fun RecorderScreen() {
                 recording = state is RecorderState.Recording,
                 canStart = state.connected,
                 onStart = { RecorderService.send(context, RecorderService.ACTION_START) },
-                onStop = { RecorderService.send(context, RecorderService.ACTION_STOP) },
+                onStop = {
+                    stopRequested = true
+                    RecorderService.send(context, RecorderService.ACTION_STOP)
+                },
             )
             Text(
                 stringResource(R.string.label_location),
@@ -264,6 +325,37 @@ private const val STATE_Y = 0.542f
 private const val BUTTON_Y = 0.835f
 private const val LOCATION_Y = 0.915f
 private const val BUTTON_DIAMETER = 0.156f
+
+/**
+ * 止めた録音のファイル名を聞くダイアログ。[initial] は拡張子を除いた既定の名前で、全体を選んだ状態で出す。
+ * 戻る操作は Cancel と同じ。外を触っても閉じない（入力した名前を誤って失わないため）。
+ */
+@Composable
+private fun NameDialog(initial: String, onSave: (String) -> Unit, onCancel: () -> Unit) {
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(initial, selection = TextRange(0, initial.length)))
+    }
+    val focus = remember { FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        properties = DialogProperties(dismissOnClickOutside = false),
+        title = { Text(stringResource(R.string.rename_title)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onSave(text.text) }),
+            )
+            // ダイアログは別のウィンドウに描かれるので、入力欄を置いたあとでフォーカスを求める
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        },
+        confirmButton = { TextButton(onClick = { onSave(text.text) }) { Text(stringResource(R.string.action_save)) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
 
 /** 上段。イヤホンのアイコンに接続の印のドットを重ね、接続状態と、接続中なら左右の電池を並べる。 */
 @Composable

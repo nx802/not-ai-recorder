@@ -6,11 +6,12 @@ import java.io.IOException
 /**
  * 受け取った Opus パケットを復号せずに Ogg Opus（RFC 7845）として書き出す（docs/design.md「保存形式」）。
  *
- * 1 ページに 1 秒分を入れ、ページを書くたびに同期する。閉じずに止まっても、同期した最後のページまで再生できる。
+ * [title] は OpusTags の TITLE に書く。1 ページに 1 秒分を入れ、ページを書くたびに同期する。閉じずに止まっても、同期した最後のページまで再生できる。
  */
 class OggOpusWriter(
     private val sink: RecordingSink,
     private val serial: Int,
+    title: String,
     vendor: String = "ZenchordRecorder",
 ) {
     private val pending = mutableListOf<ByteArray>()
@@ -25,7 +26,7 @@ class OggOpusWriter(
 
     init {
         writePage(listOf(opusHead()), granule = 0, flags = FLAG_BOS)
-        writePage(listOf(opusTags(vendor)), granule = 0, flags = 0)
+        writePage(listOf(OpusTags.of(vendor, title)), granule = 0, flags = 0)
         sink.sync()
     }
 
@@ -99,16 +100,6 @@ class OggOpusWriter(
         putShort(head, 16, 0) // 出力ゲイン
         head[18] = 0 // チャンネルマッピング
         return head
-    }
-
-    private fun opusTags(vendor: String): ByteArray {
-        val v = vendor.toByteArray(Charsets.UTF_8)
-        val tags = ByteArray(8 + 4 + v.size + 4)
-        "OpusTags".toByteArray(Charsets.US_ASCII).copyInto(tags, 0)
-        putInt(tags, 8, v.size)
-        v.copyInto(tags, 12)
-        putInt(tags, 12 + v.size, 0) // コメントの数
-        return tags
     }
 
     private fun segmentsOf(packet: ByteArray) = packet.size / 255 + 1

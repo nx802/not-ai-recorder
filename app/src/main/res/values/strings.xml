@@ -35,6 +35,10 @@
     <string name="label_packets">Packets: %1$d</string>
     <string name="label_battery">%1$d%%</string>
     <string name="label_location">Recordings/Zenchord/</string>
+    <string name="rename_title">File name</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="rename_failed">Couldn\'t rename the file</string>
     <string name="folder_open_failed">Couldn\'t open the folder</string>
     <string name="not_on_phone">Zenchord isn\'t connected to your phone</string>
     <string name="permission_needed">Nearby devices permission is needed to connect</string>
