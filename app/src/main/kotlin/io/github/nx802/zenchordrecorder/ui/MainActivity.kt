@@ -114,10 +114,12 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // 開発用ビルドで見本が指定されていれば、サービスの状態の代わりに見本を表示する（docs/design.md「見本の画面」）
+        val demo = DemoScreens.content(intent)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize()) {
-                    RecorderScreen()
+                    if (demo != null) demo() else RecorderScreen()
                 }
             }
         }
