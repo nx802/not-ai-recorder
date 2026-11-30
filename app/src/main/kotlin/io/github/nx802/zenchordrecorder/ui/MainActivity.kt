@@ -26,13 +26,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -224,9 +228,10 @@ private fun RecorderScreen() {
 
     val connection = StatusText.connection(state)
     // 上段はステータスバーのすぐ下に置き、ほかの要素の位置は UI 画像から測った比で決める（docs/design.md「画面」）。
-    // 経過時間は、ほかの要素の有無や行の数にかかわらず中央に固定し、録音状態と補助の文字はその下へ並べる
+    // 経過時間は、ほかの要素の有無や行の数にかかわらず中央に固定し、録音状態と補助の文字はその下へ並べる。
+    // 余白にキーボードの高さを含めない（safeDrawing は含む）。含めると、ダイアログでキーボードが出たときに高さが縮み、比で置いた要素が上へ動く
     Layout(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
         content = {
             // 上: イヤホンのアイコン・接続状態・左右の電池。上段はいつも出し、接続していないときは電池だけを出さない
             Box(Modifier.layoutId(Slot.TOP).fillMaxWidth().padding(horizontal = 24.dp)) {
