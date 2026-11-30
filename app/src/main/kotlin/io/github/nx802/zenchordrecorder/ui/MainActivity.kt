@@ -216,7 +216,10 @@ private fun RecorderScreen() {
             )
             Text(
                 stringResource(R.string.label_location),
-                modifier = Modifier.layoutId(Slot.LOCATION),
+                modifier = Modifier
+                    .layoutId(Slot.LOCATION)
+                    .clickable(role = Role.Button) { RecordingsFolder.open(context) }
+                    .padding(8.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
