@@ -26,6 +26,21 @@
         android:name="android.hardware.bluetooth_le"
         android:required="true" />
 
+    <!--
+        保存先のフォルダを開けるアプリがあるかを調べるため（docs/design.md「画面」）。
+        Android 11 以降は、ここに書いた intent に応えるアプリしか resolveActivity で見えない
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="resource/folder" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="vnd.android.document/directory" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
