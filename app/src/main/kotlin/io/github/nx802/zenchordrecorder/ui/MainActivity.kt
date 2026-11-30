@@ -17,6 +17,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -276,7 +277,10 @@ private fun ConnectionBar(connection: Connection, battery: Battery?) {
     }
 }
 
-/** 左右のイヤホンの絵。右下のドットは、接続済みで緑の点灯、接続中で緑の点滅、未接続・失敗で赤。 */
+/**
+ * イヤホンのアイコン（design/earphone-icon-full.svg から作ったベクター）に、接続の印のドットを SVG と同じ位置・大きさで重ねる。
+ * ドットは、接続済みで緑の点灯、接続中で緑の点滅、未接続・失敗で赤。
+ */
 @Composable
 private fun EarbudsIcon(connection: Connection) {
     val dotColor = if (connection == Connection.CONNECTED || connection == Connection.CONNECTING) ConnectedGreen else RecordRed
@@ -291,27 +295,17 @@ private fun EarbudsIcon(connection: Connection) {
     } else {
         1f
     }
-    val plate = MaterialTheme.colorScheme.surfaceContainerHighest
-    val bud = MaterialTheme.colorScheme.onSurface
-    Canvas(Modifier.size(34.dp)) {
-        drawCircle(plate)
-        // 左右それぞれ、丸い頭と下へ伸びる軸
-        val head = size.minDimension * 0.11f
-        val stemWidth = size.minDimension * 0.09f
-        for (x in listOf(size.width * 0.38f, size.width * 0.62f)) {
-            val top = size.height * 0.34f
-            drawCircle(bud, radius = head, center = Offset(x, top))
-            drawRoundRect(
-                bud,
-                topLeft = Offset(x - stemWidth / 2, top),
-                size = Size(stemWidth, size.height * 0.32f),
-                cornerRadius = CornerRadius(stemWidth / 2),
+    Box(Modifier.size(width = 34.dp, height = 26.dp)) {
+        Image(painterResource(R.drawable.ic_earphones), contentDescription = null, modifier = Modifier.fillMaxSize())
+        // SVG の viewBox 34x26 の中の circle cx=30 cy=22 r=3.5
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(
+                dotColor,
+                radius = size.width * 3.5f / 34f,
+                center = Offset(size.width * 30f / 34f, size.height * 22f / 26f),
+                alpha = blink,
             )
         }
-        val dot = size.minDimension * 0.12f
-        val dotCenter = Offset(size.width - dot, size.height - dot)
-        drawCircle(plate, radius = dot * 1.4f, center = dotCenter)
-        drawCircle(dotColor, radius = dot, center = dotCenter, alpha = blink)
     }
 }
 
@@ -398,6 +392,6 @@ private fun RecordButton(recording: Boolean, canStart: Boolean, onStart: () -> U
 
 private val RecordRed = ComposeColor(0xFFE5321E)
 private val StopGray = ComposeColor(0xFF3C3C3E)
-private val ConnectedGreen = ComposeColor(0xFF34C759)
+private val ConnectedGreen = ComposeColor(0xFF66BA5C)
 private const val DISABLED_ALPHA = 0.38f
 private const val AUX_SCALE = 0.75f
