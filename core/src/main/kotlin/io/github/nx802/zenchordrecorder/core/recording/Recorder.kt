@@ -209,7 +209,7 @@ class Recorder(
     /** 録音のファイルを作って録音中へ進む。作れなければ失敗にして停止を送る。 */
     private fun beginFile(): Boolean {
         val opened = try {
-            store.create().also { writer = OggOpusWriter(it.sink, serials()) }
+            store.create().also { writer = OggOpusWriter(it.sink, serials(), title = RecordingNames.titleOf(it.fileName)) }
         } catch (e: IOException) {
             diagnostics.record(DiagEvent.WriteFailed(e.javaClass.simpleName, e.message))
             moveTo(RecorderState.Failed(Failure.CANNOT_SAVE, fileName = null, connected = true))

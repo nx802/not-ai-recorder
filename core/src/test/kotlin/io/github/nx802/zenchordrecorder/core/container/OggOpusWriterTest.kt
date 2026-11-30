@@ -10,7 +10,7 @@ class OggOpusWriterTest {
 
     private fun write(packets: List<ByteArray>, close: Boolean = true): MemorySink {
         val sink = MemorySink()
-        val writer = OggOpusWriter(sink, serial = 0x5A52)
+        val writer = OggOpusWriter(sink, serial = 0x5A52, title = "20261130-113216")
         packets.forEach(writer::write)
         if (close) writer.close()
         return sink
@@ -25,6 +25,13 @@ class OggOpusWriterTest {
         assertEquals(2, decoded.channels)
         assertEquals(440, Ffmpeg.dominantHz(decoded.channel(0), from = 9600, length = 24000))
         assertEquals(1000, Ffmpeg.dominantHz(decoded.channel(1), from = 9600, length = 24000))
+    }
+
+    @Test
+    fun `曲名を20261130-113216として書いたファイルは_TITLEが20261130-113216と読める`() {
+        val sink = write(SyntheticOpus.packets(50))
+
+        assertEquals("20261130-113216", Ffmpeg.title(sink.bytes))
     }
 
     @Test

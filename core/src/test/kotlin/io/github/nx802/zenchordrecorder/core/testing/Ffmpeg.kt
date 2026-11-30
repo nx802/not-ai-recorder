@@ -29,6 +29,18 @@ object Ffmpeg {
         }
     }
 
+    /** ffprobe が読んだ曲名（Ogg Opus では OpusTags の TITLE）。無ければ空。 */
+    fun title(fileBytes: ByteArray): String {
+        val file = Files.createTempFile("zr-", ".opus").toFile()
+        try {
+            file.writeBytes(fileBytes)
+            return run("ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream_tags=title",
+                "-of", "default=noprint_wrappers=1:nokey=1", file.path).decodeToString().trim()
+        } finally {
+            file.delete()
+        }
+    }
+
     private fun run(vararg command: String): ByteArray {
         val process = try {
             ProcessBuilder(*command).redirectError(ProcessBuilder.Redirect.PIPE).start()

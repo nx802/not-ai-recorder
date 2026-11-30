@@ -35,6 +35,9 @@ object RecordingNames {
         }
     }
 
+    /** 曲名（OpusTags の TITLE）。ファイル名から拡張子を除いたもの。プレイヤーは表示名ではなく曲名を出すため。 */
+    fun titleOf(fileName: String): String = fileName.substringBeforeLast('.')
+
     private fun numbered(base: String, exists: (String) -> Boolean): String = generateSequence(1) { it + 1 }
         .map { n -> if (n == 1) "$base$EXTENSION" else "$base-$n$EXTENSION" }
         .first { !exists(it) }

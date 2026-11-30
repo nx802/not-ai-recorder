@@ -19,7 +19,7 @@ import java.time.LocalDateTime
  * 録音を共有領域の `Recordings/Zenchord/` に作る（docs/requirements.md R4、docs/design.md「書き込みと同期」）。
  * IS_PENDING は付けない。プロセスが落ちても、書けた分がほかのアプリから見えるまま残るようにするため。
  * 保存したあとの改名は表示名を変えて行う（docs/design.md「ファイル名」）。自分が作ったファイルなので権限は要らない。
- * 曲名（TITLE）は、作るときも改名のときも、表示名から拡張子を除いたものにする。プレイヤーは曲名を出すため。
+ * 曲名（TITLE）はファイルの OpusTags に書く。MediaStore の TITLE は外から update しても変わらないため。
  */
 class MediaStoreRecordingStore(private val resolver: ContentResolver) : RecordingStore, SavedRecordings {
     private val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -29,7 +29,6 @@ class MediaStoreRecordingStore(private val resolver: ContentResolver) : Recordin
         val name = RecordingNames.forStart(LocalDateTime.now(), ::exists)
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.Audio.Media.TITLE, titleOf(name))
             put(MediaStore.MediaColumns.MIME_TYPE, MIME_TYPE)
             put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
         }
@@ -40,10 +39,8 @@ class MediaStoreRecordingStore(private val resolver: ContentResolver) : Recordin
             resolver.delete(uri, null, null)
             throw e as? IOException ?: IOException(e)
         }
-        // 名前が重なると MediaStore が名前を変えることがあるので、実際に付いた名前を読み直す
-        val actual = displayName(uri) ?: name
-        if (actual != name) syncTitle(uri, actual)
-        return OpenedRecording(actual, FileDescriptorSink(descriptor))
+        // 名前が重なると MediaStore が名前を変えることがあるので、実際に付いた名前を読み直す。曲名はこの名前から書く
+        return OpenedRecording(displayName(uri) ?: name, FileDescriptorSink(descriptor))
     }
 
     /** 自分が作った録音だけが見える（読み取りの権限を持たないため）。 */

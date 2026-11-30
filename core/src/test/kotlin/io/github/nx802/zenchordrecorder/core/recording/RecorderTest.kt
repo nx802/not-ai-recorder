@@ -198,6 +198,18 @@ class RecorderTest {
     }
 
     @Test
+    fun `ファイル名rec-1_opusで作られた録音は_TITLEがrec-1と読める`() {
+        val store = FakeStore()
+        val r = recorder(store).recording()
+        r.receive(SyntheticOpus.packets(50))
+
+        r.stopRecording()
+        r.onLinkEvent(stopAck)
+
+        assertEquals("rec-1", Ffmpeg.title(store.created.single().second.syncedBytes))
+    }
+
+    @Test
     fun `接続済みでイヤホンが応答しない場合_録音開始から3秒で失敗になり理由が応答なしになる`() {
         val r = recorder().connected()
         r.startRecording()
