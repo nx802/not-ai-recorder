@@ -23,6 +23,7 @@ import io.github.nx802.zenchordrecorder.core.recording.RecorderState
 import io.github.nx802.zenchordrecorder.diag.AppDiagnostics
 import io.github.nx802.zenchordrecorder.diag.DiagnosticsFactory
 import io.github.nx802.zenchordrecorder.storage.MediaStoreRecordingStore
+import io.github.nx802.zenchordrecorder.ui.Aux
 import io.github.nx802.zenchordrecorder.ui.StatusText
 import java.security.SecureRandom
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -134,7 +135,7 @@ class RecorderService : Service() {
     }
 
     private fun notificationText(state: RecorderState): String {
-        val title = StatusText.title(this, state)
+        val title = getString(StatusText.title(state))
         return when (state) {
             is RecorderState.Recording -> "$title ${StatusText.elapsed(state.elapsedMillis)}"
             is RecorderState.Stopping -> "$title ${StatusText.elapsed(state.elapsedMillis)}"
@@ -158,7 +159,9 @@ class RecorderService : Service() {
     }
 
     private fun alert(state: RecorderState) {
-        val text = listOfNotNull(StatusText.title(this, state), StatusText.detail(this, state)).joinToString("\n")
+        // 受信数は通知に出さない
+        val lines = StatusText.aux(state).filterIsInstance<Aux.Text>().map { StatusText.text(this, it) }
+        val text = (listOf(getString(StatusText.title(state))) + lines).joinToString("\n")
         val notification = Notification.Builder(this, CHANNEL_ALERTS)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle(getString(R.string.app_name))

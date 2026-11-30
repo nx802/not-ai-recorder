@@ -16,7 +16,8 @@
     <string name="state_recording">Recording</string>
     <string name="state_stopping">Stopping…</string>
     <string name="state_saved">Saved</string>
-    <string name="state_interrupted">Interrupted — saved so far</string>
+    <string name="state_interrupted">Interrupted</string>
+    <string name="state_failed">Recording failed</string>
     <string name="state_failed_kept">Your recording so far has been saved.</string>
 
     <string name="failure_no_response">No response from the earphones</string>
