@@ -5,6 +5,7 @@ import io.github.nx802.zenchordrecorder.core.diag.Diagnostics
 import io.github.nx802.zenchordrecorder.core.recording.Clock
 import io.github.nx802.zenchordrecorder.core.recording.OpenedRecording
 import io.github.nx802.zenchordrecorder.core.recording.RecordingStore
+import io.github.nx802.zenchordrecorder.core.recording.SavedRecordings
 import io.github.nx802.zenchordrecorder.core.recording.ZenchordLink
 import java.io.IOException
 
@@ -38,6 +39,20 @@ class FakeStore(private val failAfterWrites: Int = Int.MAX_VALUE, private val fa
         val sink = MemorySink(failAfterWrites)
         created += name to sink
         return OpenedRecording(name, sink)
+    }
+}
+
+/** 保存先にある録音の名前。[failToRename] なら改名は失敗し、名前は変わらない。 */
+class FakeSavedRecordings(vararg names: String, private val failToRename: Boolean = false) : SavedRecordings {
+    val names = names.toMutableSet()
+
+    override fun exists(fileName: String) = fileName in names
+
+    override fun rename(fileName: String, newName: String): String {
+        if (failToRename) throw IOException("rename failed")
+        check(names.remove(fileName)) { "無い録音を改名した" }
+        check(names.add(newName)) { "ある名前に改名した" }
+        return newName
     }
 }
 
