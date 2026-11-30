@@ -1,6 +1,7 @@
 package io.github.nx802.zenchordrecorder.storage
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.ContentValues
 import android.os.Environment
 import android.os.ParcelFileDescriptor
@@ -9,6 +10,7 @@ import io.github.nx802.zenchordrecorder.core.container.RecordingSink
 import io.github.nx802.zenchordrecorder.core.recording.OpenedRecording
 import io.github.nx802.zenchordrecorder.core.recording.RecordingNames
 import io.github.nx802.zenchordrecorder.core.recording.RecordingStore
+import io.github.nx802.zenchordrecorder.core.recording.SavedRecordings
 import java.io.FileOutputStream
 import java.io.IOException
 import java.time.LocalDateTime
@@ -16,8 +18,9 @@ import java.time.LocalDateTime
 /**
  * 録音を共有領域の `Recordings/Zenchord/` に作る（docs/requirements.md R4、docs/design.md「書き込みと同期」）。
  * IS_PENDING は付けない。プロセスが落ちても、書けた分がほかのアプリから見えるまま残るようにするため。
+ * 保存したあとの改名は表示名を変えて行う（docs/design.md「ファイル名」）。自分が作ったファイルなので権限は要らない。
  */
-class MediaStoreRecordingStore(private val resolver: ContentResolver) : RecordingStore {
+class MediaStoreRecordingStore(private val resolver: ContentResolver) : RecordingStore, SavedRecordings {
     private val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     private val relativePath = "${Environment.DIRECTORY_RECORDINGS}/Zenchord/"
 
@@ -40,13 +43,28 @@ class MediaStoreRecordingStore(private val resolver: ContentResolver) : Recordin
     }
 
     /** 自分が作った録音だけが見える（読み取りの権限を持たないため）。 */
-    private fun exists(name: String): Boolean = resolver.query(
+    override fun exists(fileName: String): Boolean = find(fileName) != null
+
+    override fun rename(fileName: String, newName: String): String {
+        val uri = find(fileName) ?: throw IOException("改名する録音が見つかりません")
+        val values = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, newName) }
+        val updated = try {
+            resolver.update(uri, values, null, null)
+        } catch (e: RuntimeException) {
+            throw IOException(e)
+        }
+        if (updated == 0) throw IOException("録音を改名できません")
+        // 見えないファイルと名前が重なると MediaStore が名前を変えることがあるので、実際に付いた名前を読み直す
+        return displayName(uri) ?: newName
+    }
+
+    private fun find(name: String): android.net.Uri? = resolver.query(
         collection,
         arrayOf(MediaStore.MediaColumns._ID),
         "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
         arrayOf(name, relativePath),
         null,
-    )?.use { it.count > 0 } ?: false
+    )?.use { if (it.moveToFirst()) ContentUris.withAppendedId(collection, it.getLong(0)) else null }
 
     private fun displayName(uri: android.net.Uri): String? =
         resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
