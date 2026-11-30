@@ -2,40 +2,41 @@
 <resources>
     <string name="app_name">Zenchord Recorder</string>
 
-    <string name="action_start">録音開始</string>
-    <string name="action_stop">録音停止</string>
+    <string name="action_start">Start recording</string>
+    <string name="action_stop">Stop recording</string>
 
-    <string name="state_idle">接続していません</string>
-    <string name="state_searching">Zenchord Buds を探しています</string>
-    <string name="state_connecting">接続しています</string>
-    <string name="state_connected">接続しました</string>
-    <string name="state_disconnected">接続が切れました</string>
-    <string name="state_starting">録音を始めています</string>
-    <string name="state_recording">録音中です</string>
-    <string name="state_stopping">録音を止めています</string>
-    <string name="state_saved">録音を保存しました</string>
-    <string name="state_interrupted">接続が切れたため、録音を中断しました。ここまでの録音は保存されています</string>
-    <string name="state_failed">失敗しました</string>
-    <string name="state_failed_kept">ここまでの録音は保存されています</string>
+    <string name="connection_connecting">Connecting…</string>
+    <string name="connection_connected">Connected</string>
+    <string name="connection_disconnected">Disconnected</string>
+    <string name="connection_failed">Connection failed</string>
 
-    <string name="failure_no_response">イヤホンから応答がありません</string>
-    <string name="failure_cannot_save">録音を保存できません。端末の空き容量を確かめてください</string>
-    <string name="failure_bluetooth_off">Bluetooth がオフになっています</string>
-    <string name="failure_permission_denied">Bluetooth の使用が許可されていません</string>
-    <string name="failure_device_not_found">Zenchord Buds が見つかりません。イヤホンをケースから出してください</string>
-    <string name="failure_multiple_devices">Zenchord Buds が複数見つかりました。使わないイヤホンはケースに戻してください</string>
-    <string name="failure_connect_failed">Zenchord Buds に接続できませんでした</string>
-    <string name="failure_service_missing">見つかった機器は録音に対応していません</string>
-    <string name="failure_subscribe_failed">音声の受信を始められませんでした</string>
-    <string name="failure_mtu_too_small">この端末では音声を受信できません（MTU が足りません）</string>
+    <string name="state_idle">Not connected</string>
+    <string name="state_ready">Ready</string>
+    <string name="state_starting">Starting…</string>
+    <string name="state_recording">Recording</string>
+    <string name="state_stopping">Stopping…</string>
+    <string name="state_saved">Saved</string>
+    <string name="state_interrupted">Interrupted — saved so far</string>
+    <string name="state_failed_kept">Your recording so far has been saved.</string>
 
-    <string name="label_file">ファイル: %1$s</string>
-    <string name="label_elapsed">経過時間: %1$s</string>
-    <string name="label_packets">受信したパケット: %1$d</string>
-    <string name="label_location">保存先: Recordings/Zenchord/</string>
-    <string name="not_on_phone">Zenchord がスマホに接続されていません</string>
-    <string name="permission_needed">接続するには、付近のデバイスの許可が必要です</string>
+    <string name="failure_no_response">No response from the earphones</string>
+    <string name="failure_cannot_save">Can\'t save the recording. Check the free space on your phone.</string>
+    <string name="failure_bluetooth_off">Bluetooth is off</string>
+    <string name="failure_permission_denied">Bluetooth permission isn\'t granted</string>
+    <string name="failure_device_not_found">Zenchord Buds not found. Take them out of the case.</string>
+    <string name="failure_multiple_devices">More than one Zenchord Buds found. Put the ones you aren\'t using back in the case.</string>
+    <string name="failure_connect_failed">Couldn\'t connect to the Zenchord Buds</string>
+    <string name="failure_service_missing">The device found doesn\'t support recording</string>
+    <string name="failure_subscribe_failed">Couldn\'t start receiving audio</string>
+    <string name="failure_mtu_too_small">This phone can\'t receive the audio (MTU too small)</string>
 
-    <string name="channel_recording">録音の状態</string>
-    <string name="channel_alerts">録音の中断と失敗</string>
+    <string name="label_elapsed">Elapsed time %1$s</string>
+    <string name="label_packets">Packets: %1$d</string>
+    <string name="label_battery">%1$d%%</string>
+    <string name="label_location">Recordings/Zenchord/</string>
+    <string name="not_on_phone">Zenchord isn\'t connected to your phone</string>
+    <string name="permission_needed">Nearby devices permission is needed to connect</string>
+
+    <string name="channel_recording">Recording status</string>
+    <string name="channel_alerts">Interruptions and failures</string>
 </resources>

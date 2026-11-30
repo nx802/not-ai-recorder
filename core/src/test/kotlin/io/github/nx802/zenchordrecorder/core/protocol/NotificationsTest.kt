@@ -53,7 +53,6 @@ class NotificationsTest {
 
         val battery = assertInstanceOf(DeviceMessage.BatteryLevel::class.java, message).battery
         assertEquals(Battery(left = 80, right = 80), battery)
-        assertEquals("L80 R80", battery.label)
     }
 
     @Test
@@ -62,6 +61,5 @@ class NotificationsTest {
 
         val battery = assertInstanceOf(DeviceMessage.BatteryLevel::class.java, message).battery
         assertEquals(Battery(left = 80, right = null), battery)
-        assertEquals("L80 R--", battery.label)
     }
 }
