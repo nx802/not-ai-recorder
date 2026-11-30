@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -238,6 +239,7 @@ private fun RecorderScreen() {
         layout(width, height) {
             top.place(top.x(), topMargin)
             elapsed.place(elapsed.x(), elapsed.centeredAt(ELAPSED_Y))
+            // 録音状態は1行に限るので高さは変わらず、上端は1行のときの中心から決まる高さに固定される
             val stateY = stateLine.centeredAt(STATE_Y)
             stateLine.place(stateLine.x(), stateY)
             aux.place(aux.x(), stateY + stateLine.height)
@@ -357,7 +359,8 @@ private fun StateLine(text: String, recording: Boolean) {
     val color = if (recording) RecordRed else MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (recording) Box(Modifier.size(12.dp).background(RecordRed, CircleShape))
-        Text(text, style = stateStyle(), color = color, textAlign = TextAlign.Center)
+        // 1行に限る。折り返すと上へも伸びて経過時間に重なるため
+        Text(text, style = stateStyle(), color = color, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
