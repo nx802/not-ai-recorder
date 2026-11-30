@@ -184,7 +184,7 @@ requirements.md R1。画面が前に出るたび（`onStart`。画面が作ら�
 
 見た目は UI 画像 [design/ui-mockup.png](../design/ui-mockup.png) に合わせる。1 画面を上・中央・最下段の3段に分ける。配色は Material 3 標準のダーク。
 
-- 上: イヤホンのアイコンに接続の印のドットを重ね、その右に接続状態、さらに右に左右の電池（「L [電池の絵] 70%  R [電池の絵] 80%」）を出す。接続していないあいだは電池を出さない（「電池の問い合わせ」）
+- 上: イヤホンのアイコンに接続の印のドットを重ね、その右に接続状態、さらに右に左右の電池（「L [電池の絵] 70%  R [電池の絵] 80%」）を出す。上段はどの状態でも出し、接続していないあいだは電池だけを出さない（「電池の問い合わせ」）
 - ドットは、接続済みで緑の点灯、接続中（探している・接続している）で緑の点滅、未接続・失敗で赤
 - イヤホンのアイコンは [design/earphone-icon-full.svg](../design/earphone-icon-full.svg) の台座とイヤホンから作ったベクター（ドットを除く）で、ドットは SVG と同じ位置・大きさに画面で重ねる。色と点滅を接続状態で変えるため
 - 接続・切断のボタンは置かない。接続は自動接続（「画面を開いたときの自動接続」）で、切断はアプリを閉じること（「アプリが閉じられたとき」）で足りるため。接続済みのときに出していた切断用のアイコン（斜線つきの Bluetooth）は、つながっていないと読み違えられた
@@ -212,20 +212,19 @@ requirements.md R1。画面が前に出るたび（`onStart`。画面が作ら�
 
 | 内部の状態 | 上段（ドット・接続状態・電池） | 中央の録音状態 | 録音ボタン |
 |---|---|---|---|
-| 待機 | 出さない | Not connected | 押せない |
+| 待機 | 赤・Disconnected・電池なし | Not connected | 押せない |
 | 探している・接続している | 緑の点滅・Connecting…・電池なし | Connecting… | 押せない |
 | 接続済み | 緑・Connected・電池 | Ready | マイク |
 | 開始待ち | 緑・Connected・電池 | Starting… | 押せない |
 | 録音中 | 緑・Connected・電池 | ● Recording | 四角 |
 | 停止待ち | 緑・Connected・電池 | Stopping… | 押せない |
-| 切断（録音していないとき） | 出さない | Disconnected | 押せない |
+| 切断（録音していないとき） | 赤・Disconnected・電池なし | Disconnected | 押せない |
 | 保存済み（接続したまま） | 緑・Connected・電池 | Saved | マイク |
 | 保存済み（切断後） | 赤・Disconnected・電池なし | Saved | 押せない |
 | 中断 | 赤・Disconnected・電池なし | Interrupted — saved so far | 押せない |
 | 失敗（接続したまま） | 緑・Connected・電池 | 失敗の理由 | マイク |
 | 失敗（未接続） | 赤・Connection failed・電池なし | 失敗の理由 | 押せない |
 
-- 上段を出さないとき（接続していないとき）は、状態の文字を中央にだけ出す
 - 「Zenchord isn't connected to your phone」「Nearby devices permission is needed to connect」は、未接続のときに中央の録音状態の下に出す
 - 失敗で書きかけの録音が残ったときは、理由の後に「Your recording so far has been saved.」を足す
 
