@@ -1,0 +1,57 @@
+name: 不具合の報告（Bug report）
+description: アプリが期待どおりに動かないことを知らせます
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        issue は公開されます。**録音したファイルや、機器の識別値（イヤホンやスマホのシリアル番号・MAC アドレス）は貼らないでください。** ログを貼るときは、これらの値を伏せてください。
+  - type: input
+    id: app-version
+    attributes:
+      label: アプリの版（App version）
+      description: "Releases の版（例: v0.1.0）か、ソースからビルドしたときはコミット"
+    validations:
+      required: true
+  - type: input
+    id: android-version
+    attributes:
+      label: Android の版（Android version）
+      placeholder: "例: Android 15"
+    validations:
+      required: true
+  - type: input
+    id: device-model
+    attributes:
+      label: スマホの機種（Phone model）
+    validations:
+      required: true
+  - type: input
+    id: firmware-version
+    attributes:
+      label: イヤホンのファームウェアの版（Earbuds firmware version）
+      description: 分かれば書いてください
+    validations:
+      required: false
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 起きたこと（What happened）
+      description: 画面に出た文言や通知があれば、そのまま書いてください
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待したこと（Expected behavior）
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 手順（Steps to reproduce）
+      placeholder: |
+        1. アプリを開く
+        2. ...
+    validations:
+      required: true

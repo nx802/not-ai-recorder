@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, prototype]
+  push:
+    branches: [main, prototype]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # ランナーにある Android SDK（ANDROID_HOME）に、ビルドに要るパッケージを足す。
+      # local.properties が無いとき、Android Gradle Plugin は ANDROID_HOME の SDK を使う。
+      - name: Android SDK のパッケージを入れる
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          # 既定のシェルは pipefail なので、yes が SIGPIPE で終わっても失敗にしない
+          (yes || true) | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
+
+      # テストで、保存したファイルを ffmpeg で復号して確かめる
+      - name: ffmpeg を入れる
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      # README の「ビルド」「テスト」と同じ入口。署名の環境変数は渡さず、既定の debug 鍵で組む
+      - name: テストとビルド
+        run: ./gradlew test :app:assembleDebug

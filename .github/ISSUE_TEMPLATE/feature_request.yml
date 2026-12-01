@@ -1,0 +1,21 @@
+name: 要望（Feature request）
+description: 機能の追加や変更を提案します
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        録音をスマホの外へ送る機能（`INTERNET` 権限・解析や広告の SDK を含む）は受け付けません（CONTRIBUTING.md「このプロジェクトで守ること」）。
+  - type: textarea
+    id: what
+    attributes:
+      label: 何をしたいか（What you want to do）
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: なぜか（Why）
+      description: 困っている場面や、今のやり方で足りない理由
+    validations:
+      required: true

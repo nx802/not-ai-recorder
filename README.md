@@ -149,6 +149,10 @@ adb shell am start --activity-clear-task -n io.github.nx802.notairecorder/.ui.Ma
 tools/capture-demo-screens.sh <adb の接続先> <保存先のフォルダ>
 ```
 
+## コントリビュート
+
+issue・PR の出し方と、このプロジェクトで守ることは [CONTRIBUTING.md](CONTRIBUTING.md) にあります。PR は `main` ブランチへ出してください。
+
 ## ライセンス
 
 [MIT License](LICENSE)
