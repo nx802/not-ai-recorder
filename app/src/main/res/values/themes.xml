@@ -4,7 +4,7 @@
         画面は常に暗い配色で表示する（端末の明暗設定に従わない）。
         起動直後、Compose が描くまでのウィンドウと起動画面の背景も暗くして、白い画面を出さない
     -->
-    <style name="Theme.ZenchordRecorder" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.NotAIRecorder" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
         <item name="android:windowSplashScreenBackground">@color/window_background</item>
     </style>

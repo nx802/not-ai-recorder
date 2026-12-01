@@ -146,7 +146,7 @@ Ogg Opus の決め事:
 
 ## 書き込みと同期
 
-- 保存先は MediaStore の `MediaStore.Audio.Media`、`RELATIVE_PATH` は `Recordings/Zenchord/`
+- 保存先は MediaStore の `MediaStore.Audio.Media`、`RELATIVE_PATH` は `Recordings/NotAIRecorder/`
 - 録音を始めたときにエントリーを作り、そのまま書き続ける。`IS_PENDING` は使わない
   - `IS_PENDING` を付けると書いている間ほかのアプリから見えなくなるが、プロセスが落ちると付いたまま残る。保留中の項目には期限（`DATE_EXPIRES`）が付きうる（[MediaStore.MediaColumns](https://developer.android.com/reference/android/provider/MediaStore.MediaColumns#DATE_EXPIRES)）。期限で消える時期は確かめていない。受け取った分を失わないことを優先し、付けない
   - 代わりに、書いている途中のファイルがほかのアプリから見える。Ogg Opus なら途中の状態でも最後の完全なページまで再生できる
@@ -212,8 +212,8 @@ requirements.md R1。画面が前に出るたび（`onStart`。画面が作ら�
 - 経過時間は、状態にかかわらず画面の上下の中央に固定する。ほかの要素（上段・録音状態・補助の文字）の有無や行の数で動かさない。録音状態と補助の文字は経過時間を基準に下へ並べる。状態が変わるたびに大きな数字が上下に跳ねると、目で追いにくいため
 - 録音に関わる状態（録音中・停止待ち・保存済み・中断）では、録音状態の下に受信したパケットの数（`Packets: 1234`）を出す。音声を受け取っていることを示すため（requirements.md R2）。ファイル名は出さない
 - 録音状態の下に出す補助の文字（失敗の理由・書きかけを保存したこと・受信数・未接続の理由）は、録音状態の文字の 3/4 の大きさにする。録音状態より目立たせないため。補助の文字は録音状態のすぐ下から下へ並べ、何行になっても経過時間は動かさない
-- 最下段: 録音の開始と停止を切り替える大きな丸いボタンを中央に1つ置き、その下に保存先 `Recordings/Zenchord/` を小さく出す。片手の親指で押せるようにするため。開始と停止を同じ位置にするのは、押し直すだけで止められるようにするため
-- 保存先の表示はタップでき、タップするとそのフォルダをファイル管理アプリで開く。開くアプリは Android の標準の選び方に任せる（応えるアプリが複数あれば、Android が「常に」「1回のみ」を選べる選択画面を出す）。Android には「フォルダを開く」の決まった形が無く、アプリごとに受け付ける形が違うため、フォルダの URI（`DocumentsContract` で組み立てた `content://com.android.externalstorage.documents/document/primary:Recordings/Zenchord`）を `ACTION_VIEW` で次の順に試す:
+- 最下段: 録音の開始と停止を切り替える大きな丸いボタンを中央に1つ置き、その下に保存先 `Recordings/NotAIRecorder/` を小さく出す。片手の親指で押せるようにするため。開始と停止を同じ位置にするのは、押し直すだけで止められるようにするため
+- 保存先の表示はタップでき、タップするとそのフォルダをファイル管理アプリで開く。開くアプリは Android の標準の選び方に任せる（応えるアプリが複数あれば、Android が「常に」「1回のみ」を選べる選択画面を出す）。Android には「フォルダを開く」の決まった形が無く、アプリごとに受け付ける形が違うため、フォルダの URI（`DocumentsContract` で組み立てた `content://com.android.externalstorage.documents/document/primary:Recordings/NotAIRecorder`）を `ACTION_VIEW` で次の順に試す:
   1. 種類 `resource/folder`（ファイル管理アプリの多くが応える形）
   2. 1 に応えるアプリが無ければ、種類 `vnd.android.document/directory`（端末標準の「ファイル」が応える形）
   3. どちらにも応えるアプリが無ければ「Couldn't open the folder」と出す
@@ -318,7 +318,7 @@ requirements.md R1。Android は、アプリ一覧からスワイプして閉じ
 
 失敗・中断などの画面は実機で狙って出しにくいので、debug のビルドだけ、外から名前を指定した見本の状態の画面を出せるようにする。全状態の画面を実機で並べて確かめるため。
 
-- 入口は画面を開く intent の追加情報 `demo`（文字列）。例: `adb shell am start --activity-clear-task -n io.github.nx802.zenchordrecorder/.ui.MainActivity --es demo failed_not_found`
+- 入口は画面を開く intent の追加情報 `demo`（文字列）。例: `adb shell am start --activity-clear-task -n io.github.nx802.notairecorder/.ui.MainActivity --es demo failed_not_found`
 - `--activity-clear-task` を付けるのは、画面がすでに開いていると、付けない `am start` は今の画面を前に出すだけで、追加情報が画面に届かないため。サービスは止めないので、録音中でも録音は続く
 - 一覧にある名前を指定すると、画面はサービスの状態の代わりに見本の状態を表示する。BLE の接続・録音・自動接続・権限の要求はしない。ボタン（録音ボタン・保存先・ダイアログの Save と Cancel）を押しても何も起きない
 - `--es demo off`、一覧に無い名前、または指定なしで開き直すと、ふだんの表示に戻る

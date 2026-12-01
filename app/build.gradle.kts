@@ -14,11 +14,11 @@ if (!hasReleaseKey && signingEnv.values.any { it != null }) {
 }
 
 android {
-    namespace = "io.github.nx802.zenchordrecorder"
+    namespace = "io.github.nx802.notairecorder"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "io.github.nx802.zenchordrecorder"
+        applicationId = "io.github.nx802.notairecorder"
         minSdk = 31
         targetSdk = 37
         versionCode = 1

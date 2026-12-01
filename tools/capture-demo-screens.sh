@@ -14,7 +14,7 @@ fi
 target=$1
 out=$2
 
-component=io.github.nx802.zenchordrecorder/.ui.MainActivity
+component=io.github.nx802.notairecorder/.ui.MainActivity
 # 並びは app/src/debug の DemoScreens の一覧と同じにする
 demos=(
   idle idle_not_on_phone idle_permission connecting

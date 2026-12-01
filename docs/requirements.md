@@ -61,7 +61,7 @@ BLE の手順と音声の形式は [protocol.md](protocol.md)、構成は [desig
 
 ### R4 保存先
 
-- 端末の共有領域の `Recordings/Zenchord/` に保存する。アプリをアンインストールしても録音は消えない
+- 端末の共有領域の `Recordings/NotAIRecorder/` に保存する。アプリをアンインストールしても録音は消えない
 - 保存先は MediaStore の音声のコレクションで、Android 10 以降は自分が作ったファイルの書き込みにストレージの権限は要らない（[Access your own media files](https://developer.android.com/training/data-storage/shared/media#storage-permission)）。`Recordings/` は Android 12（API 31）以降で使える（[Environment.DIRECTORY_RECORDINGS](https://developer.android.com/reference/android/os/Environment#DIRECTORY_RECORDINGS)）
 - 端末の外へは送らない
 - アプリの中に過去の録音の一覧・再生は出さない。録音は端末のファイルアプリなどで開く。出すと、再インストール後は以前の録音が前のインストールのものと扱われ、読むのに読み取りの権限が要る（同ページ）
@@ -114,7 +114,7 @@ BLE の手順と音声の形式は [protocol.md](protocol.md)、構成は [desig
 
 - 実機確認の対象は Android 17（API 37）
 - `minSdk` は 31（`Recordings/` が使える最初の版）、`targetSdk` は 37
-- `applicationId` は `io.github.nx802.zenchordrecorder`
+- `applicationId` は `io.github.nx802.notairecorder`
 
 ## 受け入れ条件
 
@@ -256,7 +256,7 @@ Then  接続し直さない
 R3・R4
 Given 接続済み
 When  録音を始め、話しながら端末で音を流し、1 分後に止める
-Then  Recordings/Zenchord/ に 1 分前後のファイルができ、端末の標準の手段で再生でき、左に自分の声、右に流した音が入っている
+Then  Recordings/NotAIRecorder/ に 1 分前後のファイルができ、端末の標準の手段で再生でき、左に自分の声、右に流した音が入っている
 
 Given 録音中
 When  画面の録音ボタンで止め、出たダイアログに名前を入力して Save を押す
