@@ -1,4 +1,4 @@
-<!-- PR は prototype ブランチへ出してください（CONTRIBUTING.md）。 -->
+<!-- PR は main ブランチへ出してください（CONTRIBUTING.md）。 -->
 
 ## 何を（What）
 

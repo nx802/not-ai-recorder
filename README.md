@@ -151,7 +151,7 @@ tools/capture-demo-screens.sh <adb の接続先> <保存先のフォルダ>
 
 ## コントリビュート
 
-issue・PR の出し方と、このプロジェクトで守ることは [CONTRIBUTING.md](CONTRIBUTING.md) にあります。PR は `prototype` ブランチへ出してください。
+issue・PR の出し方と、このプロジェクトで守ることは [CONTRIBUTING.md](CONTRIBUTING.md) にあります。PR は `main` ブランチへ出してください。
 
 ## ライセンス
 

@@ -1,11 +1,10 @@
 # コントリビュートのしかた
 
-**English summary:** Thank you for your interest. Please open pull requests against the `prototype` branch, not `main` (`main` is updated only when a version is released). Build and test as described in the README, and make sure CI passes. This app must never send recordings off the device: do not add the `INTERNET` permission, analytics or ad SDKs, or any feature that uploads recordings. Do not attach recordings or device identifiers (serial numbers, MAC addresses) to issues. This is an unofficial app, not affiliated with the makers of Zenchord or Notta.
+**English summary:** Thank you for your interest. Please fork the repository and open pull requests against the `main` branch. Build and test as described in the README, and make sure CI passes. This app must never send recordings off the device: do not add the `INTERNET` permission, analytics or ad SDKs, or any feature that uploads recordings. Do not attach recordings or device identifiers (serial numbers, MAC addresses) to issues. This is an unofficial app, not affiliated with the makers of Zenchord or Notta.
 
 ## PR を出す先
 
-PR は `prototype` ブランチへ出してください。
-`main` は公開用のブランチで、版を出すときに `prototype` から更新します。
+リポジトリをフォークして作業し、PR は `main` ブランチへ出してください。
 
 ## ビルドとテスト
 
