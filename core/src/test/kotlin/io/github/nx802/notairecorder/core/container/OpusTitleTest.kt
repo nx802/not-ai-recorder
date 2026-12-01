@@ -91,7 +91,7 @@ class OpusTitleTest {
 
     /** 曲名と空きを入れる前の形の OpusTags のページ（vendor だけ、コメント 0 個）。頭の欄は [page] から写す。 */
     private fun vendorOnlyTagsPage(page: ByteArray): ByteArray {
-        val vendor = "ZenchordRecorder".toByteArray(Charsets.UTF_8)
+        val vendor = "NotAIRecorder".toByteArray(Charsets.UTF_8)
         val body = ByteBuffer.allocate(8 + 4 + vendor.size + 4).order(ByteOrder.LITTLE_ENDIAN)
             .put("OpusTags".toByteArray(Charsets.US_ASCII)).putInt(vendor.size).put(vendor).putInt(0).array()
         val out = page.copyOf(27) + byteArrayOf(body.size.toByte()) + body

@@ -12,7 +12,7 @@ class OggOpusWriter(
     private val sink: RecordingSink,
     private val serial: Int,
     title: String,
-    vendor: String = "ZenchordRecorder",
+    vendor: String = "NotAIRecorder",
 ) {
     private val pending = mutableListOf<ByteArray>()
     private var pendingSamples = 0

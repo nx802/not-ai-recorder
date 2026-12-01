@@ -21,7 +21,7 @@ import java.nio.ByteBuffer
 import java.time.LocalDateTime
 
 /**
- * 録音を共有領域の `Recordings/Zenchord/` に作る（docs/requirements.md R4、docs/design.md「書き込みと同期」）。
+ * 録音を共有領域の `Recordings/NotAIRecorder/` に作る（docs/requirements.md R4、docs/design.md「書き込みと同期」）。
  * IS_PENDING は付けない。プロセスが落ちても、書けた分がほかのアプリから見えるまま残るようにするため。
  * 保存したあとの改名は表示名を変えて行う（docs/design.md「ファイル名」）。自分が作ったファイルなので権限は要らない。
  * 曲名（TITLE）はファイルの OpusTags に書く。MediaStore の TITLE は外から update しても変わらず、ファイルのタグから決まるため。
@@ -30,7 +30,7 @@ import java.time.LocalDateTime
 class MediaStoreRecordingStore(private val context: Context) : RecordingStore, SavedRecordings {
     private val resolver: ContentResolver = context.contentResolver
     private val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-    private val relativePath = "${Environment.DIRECTORY_RECORDINGS}/Zenchord/"
+    private val relativePath = "${Environment.DIRECTORY_RECORDINGS}/NotAIRecorder/"
 
     override fun create(): OpenedRecording {
         val name = RecordingNames.forStart(LocalDateTime.now(), ::exists)

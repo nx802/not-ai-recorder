@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Zenchord Recorder</string>
+    <string name="app_name">Not-AI Recorder</string>
 
     <string name="action_start">Start recording</string>
     <string name="action_stop">Stop recording</string>
@@ -34,7 +34,7 @@
     <string name="label_elapsed">Elapsed time %1$s</string>
     <string name="label_packets">Packets: %1$d</string>
     <string name="label_battery">%1$d%%</string>
-    <string name="label_location">Recordings/Zenchord/</string>
+    <string name="label_location">Recordings/NotAIRecorder/</string>
     <string name="rename_title">File name</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>

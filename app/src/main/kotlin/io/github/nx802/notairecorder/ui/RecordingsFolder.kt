@@ -20,7 +20,7 @@ object RecordingsFolder {
     fun open(context: Context) {
         val uri = DocumentsContract.buildDocumentUri(
             EXTERNAL_STORAGE_AUTHORITY,
-            "primary:${Environment.DIRECTORY_RECORDINGS}/Zenchord",
+            "primary:${Environment.DIRECTORY_RECORDINGS}/NotAIRecorder",
         )
         val intent = TYPES.asSequence()
             .map { Intent(Intent.ACTION_VIEW).setDataAndType(uri, it) }

@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ZenchordRecorder"
+rootProject.name = "NotAIRecorder"
 include(":core", ":app")
