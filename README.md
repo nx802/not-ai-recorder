@@ -140,7 +140,7 @@ core の単体テストと、release のマージ後のマニフェストに載�
 開発用（debug）のビルドでは、画面を開く intent に見本の名前を付けると、接続や録音をせずにその状態の画面を出せます（[docs/design.md](docs/design.md)「見本の画面」）。
 
 ```
-adb shell am start --activity-clear-task -n io.github.nx802.zenchordrecorder/.ui.MainActivity --es demo failed_not_found
+adb shell am start --activity-clear-task -n io.github.nx802.notairecorder/.ui.MainActivity --es demo failed_not_found
 ```
 
 全部の見本を順に開いて撮るには、次のスクリプトを使います。ImageMagick があれば、並べた一覧画像も作ります。
