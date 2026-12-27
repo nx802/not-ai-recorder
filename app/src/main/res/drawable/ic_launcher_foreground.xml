@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- design/app-icon-v3.svg の文字の path。1200x1200 の全体を 108dp の中央 72dp に置く（72/1200 倍、18dp ずらす） -->
+<!-- design/app-icon-v3.svg の文字の path。元絵の 1.3 倍: 1200x1200 の全体を 108dp の中央 93.6dp に置く（93.6/1200 倍、7.2dp ずらす） -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:scaleX="0.06"
-        android:scaleY="0.06"
-        android:translateX="18"
-        android:translateY="18">
+        android:scaleX="0.078"
+        android:scaleY="0.078"
+        android:translateX="7.2"
+        android:translateY="7.2">
         <path
             android:fillColor="#FFFFFFFF"
             android:pathData="M424.29,622.95c-24.38,36.34-68.54,79.58-106.72,79.58-24.38,0-32.66-20.24-18.86-57.04l22.54-60.72c4.14-11.04.46-16.1-5.52-16.1-6.44,0-27.6,6.9-62.56,64.4l-22.08,64.86h-40.48l55.2-161h40.48l-16.1,46.46c23.46-33.58,50.6-51.06,75.44-51.06s25.76,24.38,18.86,43.24l-28.06,75.9c-4.14,11.04,1.38,14.72,6.9,14.72,17.94,0,48.3-25.76,67.16-53.82L424.29,622.95Z" />
